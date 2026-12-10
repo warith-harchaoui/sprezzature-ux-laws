@@ -79,12 +79,12 @@ from . import __version__ as _VERSION  # noqa: E402
 _LAW_NOTES: dict[str, str] = {
     "hick": "Decision time grows with the number of choices. Flags a <nav> showing more than seven top-level choices on one screen.",
     "choice-overload": "Too many comparable options stall a choice entirely. Flags a pricing or plans grid with more than four columns.",
-    "miller": "Working memory holds about seven items. Flags visible runs of eight or more letters and digits that contain a digit.",
+    "miller": "Working memory holds about seven items. Flags a visible code of eight or more digits, or capitals and digits, left unchunked.",
     "jakob": "People expect your site to work like the others they know. Flags a <div> or <span> acting as a button instead of a native control.",
     "fitts": "Time to hit a target falls with its size. Flags interactive elements without a 44 px height class (Tailwind pages).",
     "aesthetic-usability": "A tidy interface is perceived as more usable. Flags interactive elements without a focus-visible ring class (Tailwind pages).",
     "selective-attention": "People miss what they are not looking for. Flags a status shown by colour alone, with no word or icon.",
-    "tesler": "Complexity is conserved: what the interface drops, the user carries. Flags clock times shown without a timezone.",
+    "tesler": "Complexity is conserved: what the interface drops, the user carries. Flags clock times a person is shown without a timezone.",
 }
 
 app = FastAPI(
@@ -99,10 +99,23 @@ app = FastAPI(
 )
 
 
+#: The largest document ``POST /v1/audit`` reads, in characters. The audit is
+#: linear, so this bounds the time and memory one request may cost: about a
+#: second per few megabytes. The heaviest page on the suite's own sites weighs
+#: 4.4 MB. Above this, the answer is HTTP 422.
+MAX_HTML_CHARS: int = 10_000_000
+
+
 class AuditRequest(BaseModel):
     """Body for ``POST /v1/audit``."""
 
-    html: str = Field(description="HTML source. A fragment is fine; no document wrapper required.")
+    html: str = Field(
+        description=(
+            "HTML source. A fragment is fine; no document wrapper required. "
+            f"At most {MAX_HTML_CHARS:,} characters."
+        ),
+        max_length=MAX_HTML_CHARS,
+    )
     laws: list[str] = Field(
         default_factory=list,
         description="Laws to run, by slug. Empty runs all eight.",
@@ -195,7 +208,9 @@ def audit(request: AuditRequest) -> dict:
     ------
     fastapi.HTTPException
         400 when an unknown law slug is requested — silently ignoring it
-        would return a clean report for checks that never ran.
+        would return a clean report for checks that never ran. A body whose
+        ``html`` exceeds :data:`MAX_HTML_CHARS` is refused with 422 before
+        this runs.
     """
     requested = set(request.laws) if request.laws else set(LAW_REGISTRY)
     unknown = sorted(requested - set(LAW_REGISTRY))
