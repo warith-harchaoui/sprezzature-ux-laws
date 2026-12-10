@@ -73,7 +73,7 @@ of UX specifically:
 | "is this a dark pattern" | make | Stop here, hand to `sprezzature-ui/references/anti-patterns.md`. |
 | "audit this page / component / dir for Laws of UX" | audit | `sprezzature-ux-laws <file-or-dir>` (or `sprezzature-ux-laws-audit`, same flags; a directory is searched recursively for `.html` and `.htm`, in any case); from an MCP host, `audit_interface` with the HTML |
 | "which laws can you check" | audit | MCP `list_laws` (`GET /v1/laws`): the eight slugs to pass to `--only` or `laws` |
-| "auto-fix the easy ones" / "make my UI pass the Laws of UX" | make | `sprezzature-ux-laws-audit --fix <file-or-dir>`. Applies the four mechanical fixers (Fitts / Aesthetic-Usability / Miller / Jakob) in place. Add `--dry-run` to preview. |
+| "auto-fix the easy ones" / "make my UI pass the Laws of UX" | make | `sprezzature-ux-laws-audit --fix <file-or-dir>`. Applies the four mechanical fixers (Fitts / Aesthetic-Usability / Miller / Jakob) in place. Add `--dry-run` to preview. From an MCP host, `fix_interface` with the HTML returns the repaired markup. |
 | "fail the build on Hick / Jakob violations" | audit | `sprezzature-ux-laws-audit --only hick,jakob --strict <dir>` |
 | "JSON for CI" | audit | `sprezzature-ux-laws-audit --json <dir>` |
 | "false positive on Tesler / Miller" | audit | `sprezzature-ux-laws-audit --ignore tesler,miller <dir>` |
@@ -188,10 +188,10 @@ all five:
 
 | Surface | Name | Notes |
 |---|---|---|
-| Library | `import sprezzature_ux_laws` | `audit_html`, `audit_file`, `fix_file`, `LAWS`, `LAW_REGISTRY`, `Finding`, `skill_path()` |
+| Library | `import sprezzature_ux_laws` | `audit_html`, `audit_file`, `fix_html`, `fix_file`, `LAWS`, `LAW_REGISTRY`, `Finding`, `skill_path()` |
 | CLI (command-line interface, a program you run by typing a command in a terminal) | `sprezzature-ux-laws` (click), `sprezzature-ux-laws-audit` (per-tool script) | Same handler and flags: `--json`, `--strict`, `--only`, `--ignore`, `--fix`, `--dry-run`, `-V` |
-| HTTP (HyperText Transfer Protocol, the language a browser and a server speak each time a page loads) API (application programming interface, the requests one program can send another, such as audit this page) | `uvicorn sprezzature_ux_laws.api:app` | `GET /health`, `GET /v1/laws`, `POST /v1/audit` (400 on an unknown law, 422 on an `html` over 10 million characters); `Dockerfile` and `docker-compose.yml` in the repository, serving it with the MCP endpoint on port 8000 |
-| MCP | `sprezzature-ux-laws-mcp` (endpoint `/mcp`) | Tools = `operation_id`s: `health`, `list_laws`, `audit_interface`. No tool writes files: `--fix` is CLI and library only |
+| HTTP (HyperText Transfer Protocol, the language a browser and a server speak each time a page loads) API (application programming interface, the requests one program can send another, such as audit this page) | `uvicorn sprezzature_ux_laws.api:app` | `GET /health`, `GET /v1/laws`, `POST /v1/audit`, `POST /v1/fix` (400 on an unknown law, 422 on an `html` over 10 million characters); `Dockerfile` and `docker-compose.yml` in the repository, serving it with the MCP endpoint on port 8000 |
+| MCP | `sprezzature-ux-laws-mcp` (endpoint `/mcp`) | Tools = `operation_id`s: `health`, `list_laws`, `audit_interface`, `fix_interface` (`POST /v1/fix`: the four fixes on a string, returned; no tool writes files) |
 | Skill | this folder, `sprezzature_ux_laws/skill/` | `sprezzature-ux-laws-skill` reports whether the installed copy is in step; `--install` copies it into `~/.claude/skills` (`--agent opencode` for `~/.opencode/skills`); `--path` prints where pip put it. Trigger catalogue in `references/triggers.md`, routing rules in the repository's `TRIGGERS.md` |
 
 ## Companion skills

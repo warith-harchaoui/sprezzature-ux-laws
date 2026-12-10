@@ -7,6 +7,7 @@ All notable changes to sprezzature-ux-laws are documented here.
 ### Added
 
 - Every command line ends its `--help` on one line, after a blank one: `⭐️ on GitHub: https://github.com/warith-harchaoui/sprezzature-ux-laws`. A test checks it for each console script. README.md and LISEZMOI.md carry one invitation to star the repository, right after the paragraph that says what the tool does.
+- **The repair reaches the HTTP and MCP surfaces.** `fix_html(html)` in the library, `POST /v1/fix` on the API and the MCP tool `fix_interface` apply the four mechanical fixes to a string and return the repaired markup, without writing anything. Until now an agent could audit markup and not repair it. `fix_file` takes every law by default, as `audit_file` does.
 - `POST /v1/audit` refuses an `html` longer than 10 million characters with HTTP 422. The server audits markup from anyone who reaches it; the bound caps what one request costs.
 
 ### Fixed

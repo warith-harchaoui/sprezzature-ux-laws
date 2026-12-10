@@ -52,12 +52,13 @@ the first three and say which found what.
 | Tool | Request it answers |
 |---|---|
 | `audit_interface` (`POST /v1/audit`, a route of the HTTP (HyperText Transfer Protocol, the protocol a browser uses to ask a server for a page) API (application programming interface, addresses another program calls to use this tool)) | "Audit this HTML against the Laws of UX", for all eight laws or a named subset. Returns findings with law, severity, line and message, and the error and warning counts. |
+| `fix_interface` (`POST /v1/fix`) | "Fix the easy ones in this HTML": the four mechanical fixes on a string, returned with what is left to decide. Writes nothing. |
 | `list_laws` (`GET /v1/laws`) | "Which laws can you check?", and the exact slugs to pass before narrowing an audit. |
 | `health` (`GET /health`) | "Is the server up?" Only for diagnosing a connection. |
 | `sprezzature-ux-laws`, `sprezzature-ux-laws-audit` | Audit files or directories on disk, with `--json`, `--strict`, `--only`, `--ignore`; repair four laws with `--fix`, preview with `--fix --dry-run`. |
-| `sprezzature-ux-laws-mcp` | Start the HTTP app with the MCP endpoint at `/mcp`, so a host can call the three tools above. |
+| `sprezzature-ux-laws-mcp` | Start the HTTP app with the MCP endpoint at `/mcp`, so a host can call the four tools above. |
 | `sprezzature-ux-laws-skill` | "Is the skill I read up to date?" Reports whether the copy under `~/.claude/skills` matches the installed package; `--install` copies the shipped one there (`--agent opencode` for `~/.opencode/skills`). |
-| `audit_html`, `audit_file`, `fix_file` (Python) | The same audit and repair from inside a build step. |
+| `audit_html`, `audit_file`, `fix_html`, `fix_file` (Python) | The same audit and repair from inside a build step. |
 | `skill_path()` (Python) | Where the package keeps its skill, `sprezzature_ux_laws/skill/`. |
 
 ---
@@ -92,7 +93,7 @@ you run by typing a command in a terminal), the HTTP API, MCP, and the skill.
 | Job | CLI | MCP tool (= `operation_id`) | HTTP route | Python |
 |---|---|---|---|---|
 | Audit markup | `sprezzature-ux-laws PATH…` or `sprezzature-ux-laws-audit PATH…` | `audit_interface` | `POST /v1/audit` | `audit_html`, `audit_file` |
-| Repair the mechanical laws | `sprezzature-ux-laws PATH --fix` (`--dry-run` to preview) | none | none | `fix_file` |
+| Repair the mechanical laws | `sprezzature-ux-laws PATH --fix` (`--dry-run` to preview) | `fix_interface` | `POST /v1/fix` | `fix_html`, `fix_file` |
 | Which laws exist | `sprezzature-ux-laws --help` (lists the slugs) | `list_laws` | `GET /v1/laws` | `LAWS`, `LAW_REGISTRY` |
 | Is the server up | none | `health` | `GET /health` | none |
 | Serve the tools | `sprezzature-ux-laws-mcp` | none | none | none |

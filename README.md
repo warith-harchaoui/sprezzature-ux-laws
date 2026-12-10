@@ -199,11 +199,13 @@ ux.audit_file(Path("public/index.html"), laws={"fitts", "jakob"})
 applied, unfixable, remaining = ux.fix_file(Path("page.html"), laws=set(ux.LAWS), dry_run=True)
 ```
 
-The package exports `audit_html`, `audit_file`, `fix_file`, `Finding`, `Walker`,
+The package exports `audit_html`, `audit_file`, `fix_html`, `fix_file`, `Finding`, `Walker`,
 `Element`, `LAW_REGISTRY`, `LAWS`, `FITTS_FIX_TOKEN` and `skill_path`. `ux.LAWS` is the
 tuple of the eight slugs, in the order the checks run: the command line validates
 `--only` against the same registry, and the HTTP API publishes it. `ux.skill_path()`
-returns the folder of the agent skill the package ships (see below).
+returns the folder of the agent skill the package ships (see below). `ux.fix_html(html)`
+repairs a string and returns `(html, applied, unfixable, remaining)`; `fix_file` runs it
+on a file's text and writes the result back.
 
 ## HTTP API
 
@@ -216,6 +218,7 @@ uvicorn sprezzature_ux_laws.api:app --host 127.0.0.1 --port 8000
 | `GET /health` | `health` | `{"status": "ok"}` |
 | `GET /v1/laws` | `list_laws` | The eight slugs, each with a one-line note on what it checks. |
 | `POST /v1/audit` | `audit_interface` | Body `{"html": "...", "laws": [...]}`; an empty `laws` runs all eight. Returns `findings` (`law`, `severity`, `line`, `message`) and the `errors` and `warnings` counts. |
+| `POST /v1/fix` | `fix_interface` | Same body. Applies the four mechanical fixes and returns `html` (the repaired markup), `applied`, `unfixable` and `remaining` (the findings left). Nothing is written anywhere. |
 
 An unknown slug in `laws` returns HTTP 400, rather than a clean report for checks that
 never ran. An `html` longer than 10 million characters returns HTTP 422: the server
@@ -239,7 +242,7 @@ HTTP routes (`/health`, `/v1/...`) and the MCP endpoint at `/mcp`. Compose mount
 
 The Model Context Protocol (MCP) lets an agent host call tools directly. The server
 wraps the same FastAPI app with fastapi-mcp, so each route's `operation_id` is the tool
-name: `health`, `list_laws`, `audit_interface`.
+name: `health`, `list_laws`, `audit_interface`, `fix_interface`.
 
 ```bash
 sprezzature-ux-laws-mcp                      # 127.0.0.1:8000, MCP endpoint at /mcp

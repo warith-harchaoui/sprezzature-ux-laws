@@ -215,11 +215,13 @@ ux.audit_file(Path("public/index.html"), laws={"fitts", "jakob"})
 appliquees, non_corrigeables, restants = ux.fix_file(Path("page.html"), laws=set(ux.LAWS), dry_run=True)
 ```
 
-Le paquet exporte `audit_html`, `audit_file`, `fix_file`, `Finding`, `Walker`,
+Le paquet exporte `audit_html`, `audit_file`, `fix_html`, `fix_file`, `Finding`, `Walker`,
 `Element`, `LAW_REGISTRY`, `LAWS`, `FITTS_FIX_TOKEN` et `skill_path`. `ux.LAWS` est le
 tuple des huit identifiants, dans l'ordre où les vérifications tournent : la ligne de
 commande valide `--only` contre ce même registre, et l'API HTTP le publie.
 `ux.skill_path()` rend le dossier du skill pour agent que livre le paquet (voir plus bas).
+`ux.fix_html(html)` répare une chaîne et rend `(html, applied, unfixable, remaining)` ;
+`fix_file` l'applique au texte d'un fichier et y réécrit le résultat.
 
 ## API HTTP
 
@@ -232,6 +234,7 @@ uvicorn sprezzature_ux_laws.api:app --host 127.0.0.1 --port 8000
 | `GET /health` | `health` | `{"status": "ok"}` |
 | `GET /v1/laws` | `list_laws` | Les huit identifiants, chacun avec une ligne sur ce qu'il vérifie. |
 | `POST /v1/audit` | `audit_interface` | Corps `{"html": "...", "laws": [...]}` ; une liste `laws` vide exécute les huit. Rend `findings` (`law`, `severity`, `line`, `message`) et les comptes `errors` et `warnings`. |
+| `POST /v1/fix` | `fix_interface` | Même corps. Applique les quatre corrections mécaniques et rend `html` (le balisage réparé), `applied`, `unfixable` et `remaining` (les constats qui restent). Rien n'est écrit nulle part. |
 
 Un identifiant inconnu dans `laws` rend une erreur HTTP 400, plutôt qu'un rapport
 propre pour des vérifications qui n'ont pas tourné. Un `html` de plus de 10 millions de
@@ -258,7 +261,7 @@ monte `./work` sur `/work` pour les pages à auditer.
 Le Model Context Protocol (MCP) permet à un hôte d'agent d'appeler des outils
 directement. Le serveur enveloppe la même application FastAPI avec fastapi-mcp, si bien
 que l'`operation_id` de chaque route est le nom de l'outil : `health`, `list_laws`,
-`audit_interface`.
+`audit_interface`, `fix_interface`.
 
 ```bash
 sprezzature-ux-laws-mcp                      # 127.0.0.1:8000, point d'accès MCP sur /mcp
