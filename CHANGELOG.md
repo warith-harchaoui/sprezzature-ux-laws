@@ -2,7 +2,7 @@
 
 All notable changes to sprezzature-ux-laws are documented here.
 
-## [Unreleased]
+## [1.6.0] — 2026-12-10
 
 ### Added
 
