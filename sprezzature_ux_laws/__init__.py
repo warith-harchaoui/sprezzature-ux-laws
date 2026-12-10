@@ -43,6 +43,7 @@ from sprezzature_ux_laws_scripts.audit_laws_of_ux import (  # noqa: E402
     audit_file,
     audit_html,
     fix_file,
+    fix_html,
 )
 
 #: Every law this package knows how to check, in the order the registry runs
@@ -64,4 +65,5 @@ __all__ = [
     "audit_file",
     "audit_html",
     "fix_file",
+    "fix_html",
 ]

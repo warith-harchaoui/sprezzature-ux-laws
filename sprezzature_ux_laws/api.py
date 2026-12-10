@@ -14,6 +14,8 @@ What ships here
 - ``GET  /health``: a liveness probe.
 - ``GET  /v1/laws``: the eight laws, each with what it checks.
 - ``POST /v1/audit``: audit a string of HTML and return the findings.
+- ``POST /v1/fix``: apply the mechanical fixes to a string of HTML and
+  return the repaired markup; nothing is written anywhere.
 
 What this can and cannot tell you
 ----------------------------------
@@ -70,7 +72,7 @@ from pydantic import BaseModel, Field
 # of `audit_laws_of_ux`, chosen because the modules sit in scripts/ in a
 # checkout and ship as a package in a wheel. It worked, and it made an HTTP
 # surface depend on a directory layout. A package import holds under both.
-from . import LAW_REGISTRY, audit_html  # noqa: E402
+from . import LAW_REGISTRY, audit_html, fix_html  # noqa: E402
 from . import __version__ as _VERSION  # noqa: E402
 
 #: One line per law, so a caller (or an agent) knows what it is being told.
@@ -212,14 +214,7 @@ def audit(request: AuditRequest) -> dict:
         ``html`` exceeds :data:`MAX_HTML_CHARS` is refused with 422 before
         this runs.
     """
-    requested = set(request.laws) if request.laws else set(LAW_REGISTRY)
-    unknown = sorted(requested - set(LAW_REGISTRY))
-    if unknown:
-        raise HTTPException(
-            status_code=400,
-            detail=f"unknown law(s): {unknown}. Known: {sorted(LAW_REGISTRY)}",
-        )
-
+    requested = _known_laws(request.laws)
     findings = audit_html(request.html, requested)
     rows = [
         {"law": f.law, "severity": f.severity, "line": f.line, "message": f.message}
@@ -229,6 +224,68 @@ def audit(request: AuditRequest) -> dict:
         "findings": rows,
         "errors": sum(1 for r in rows if r["severity"] == "error"),
         "warnings": sum(1 for r in rows if r["severity"] == "warning"),
+    }
+
+
+def _known_laws(requested: list[str]) -> set[str]:
+    """The requested slugs, all of them when empty; 400 on an unknown one."""
+    laws = set(requested) if requested else set(LAW_REGISTRY)
+    unknown = sorted(laws - set(LAW_REGISTRY))
+    if unknown:
+        raise HTTPException(
+            status_code=400,
+            detail=f"unknown law(s): {unknown}. Known: {sorted(LAW_REGISTRY)}",
+        )
+    return laws
+
+
+@app.post(
+    "/v1/fix",
+    tags=["actions"],
+    operation_id="fix_interface",
+    summary="Apply the mechanical Laws-of-UX fixes to an interface",
+)
+def fix(request: AuditRequest) -> dict:
+    """
+    Repair a string of HTML and return it, with what is left to decide.
+
+    The other half of `audit_interface`: four laws have a mechanical fix.
+    Fitts adds `min-h-11`, aesthetic-usability adds a focus ring, Miller
+    groups a visible code with non-breaking spaces, Jakob rewrites a
+    clickable `<div>` or `<span>` into `<button type="button">`. Hick,
+    choice overload, selective attention and Tesler need a design decision
+    and stay among the findings. Nothing is written to disk: the caller gets
+    the markup back and decides what to do with it. Diff it before using it.
+
+    Parameters
+    ----------
+    request : AuditRequest
+        The markup and which laws to run.
+
+    Returns
+    -------
+    dict
+        ``html`` (the repaired markup), ``applied`` (edits made),
+        ``unfixable`` (findings of the first pass no fixer resolved) and
+        ``remaining`` (findings left in the result: law, severity, line,
+        message).
+
+    Raises
+    ------
+    fastapi.HTTPException
+        400 on an unknown law slug; 422 on an ``html`` over
+        :data:`MAX_HTML_CHARS`.
+    """
+    laws = _known_laws(request.laws)
+    html, applied, unfixable, remaining = fix_html(request.html.replace("\r\n", "\n"), laws)
+    return {
+        "html": html,
+        "applied": applied,
+        "unfixable": unfixable,
+        "remaining": [
+            {"law": f.law, "severity": f.severity, "line": f.line, "message": f.message}
+            for f in remaining
+        ],
     }
 
 

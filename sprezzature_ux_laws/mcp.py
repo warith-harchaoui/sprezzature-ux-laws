@@ -3,7 +3,8 @@ sprezzature-ux-laws — Model Context Protocol (MCP) surface.
 
 Adapter that republishes the FastAPI app in :mod:`sprezzature_ux_laws.api`
 as MCP tools, so any MCP-aware host (an agent runtime, an IDE integration,
-a custom shell) can call ``health``, ``list_laws`` and ``audit_interface``
+a custom shell) can call ``health``, ``list_laws``, ``audit_interface`` and
+``fix_interface``
 as first-class tools instead of guessing at a shell command. Uses :mod:`fastapi_mcp` (https://github.com/tadata-org/fastapi_mcp):
 one wrapper over the whole existing HTTP surface, so the routes serve both
 plain HTTP callers and MCP hosts without being written twice.
@@ -39,7 +40,7 @@ Then run the MCP server::
 Usage Example
 -------------
 >>> # Register the MCP endpoint in your client. It publishes:
->>> #   health / list_laws / audit_interface
+>>> #   health / list_laws / audit_interface / fix_interface
 >>> # ...with the same argument names as the FastAPI routes.
 
 Author

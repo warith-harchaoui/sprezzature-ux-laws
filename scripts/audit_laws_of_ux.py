@@ -1665,7 +1665,7 @@ def _in_fix_order(findings: list[Finding]) -> list[Finding]:
 
 
 def fix_file(
-    path: Path, laws: set[str], *, dry_run: bool = False
+    path: Path, laws: set[str] | None = None, *, dry_run: bool = False
 ) -> tuple[int, int, list[Finding]]:
     """
     Apply mechanical fixes to one HTML file and rewrite it in place.
@@ -1688,9 +1688,10 @@ def fix_file(
     ----------
     path : Path
         File to repair.
-    laws : set of str
-        Subset of :data:`LAW_REGISTRY` keys to operate on. Laws not
-        present in :data:`LAW_FIXERS` are skipped silently.
+    laws : set of str, optional
+        Subset of :data:`LAW_REGISTRY` keys to operate on, every law by
+        default, as for :func:`audit_file`. Laws not present in
+        :data:`LAW_FIXERS` are reported, never edited.
     dry_run : bool, default False
         If ``True``, never write to disk: just report what *would*
         be applied based on a single audit pass against the original
@@ -1711,18 +1712,13 @@ def fix_file(
     # Read the bytes, not the text: ``read_text`` translates ``\r\n`` to
     # ``\n`` on the way in, so the line endings were gone before any fixer
     # ran, and the rewrite below turned every CRLF file into an LF one.
+    laws = set(LAW_REGISTRY) if laws is None else laws
     original: str = path.read_bytes().decode("utf-8", errors="replace")
     newline: str = "\r\n" if "\r\n" in original else "\n"
     # The checks see what ``audit_file`` sees: universal newlines.
     raw: str = original.replace("\r\n", "\n")
     bare_lines: list[str] = _split_lines(raw)
     label: str = str(path)
-
-    def current_text() -> str:
-        """The working copy as text, with the file's own trailing newline."""
-        text: str = "\n".join(bare_lines)
-        return text + "\n" if raw.endswith("\n") else text
-
     applied: int = 0
     skipped: int = 0
     # Dry-run: report what the FIRST pass would apply, without
@@ -1745,13 +1741,69 @@ def fix_file(
                 skipped += 1
         return applied, skipped, findings
 
+    final: str
+    remaining: list[Finding]
+    final, applied, skipped, remaining = fix_html(raw, laws, label)
+    # Write only when a fixer changed something, in the file's own line endings.
+    if final != raw:
+        path.write_bytes(final.replace("\n", newline).encode("utf-8"))
+    return applied, skipped, remaining
+
+
+def fix_html(
+    raw: str,
+    laws: set[str] | None = None,
+    label: str = "<string>",
+) -> tuple[str, int, int, list[Finding]]:
+    """
+    Apply the mechanical fixes to a string of HTML and return the result.
+
+    The engine :func:`fix_file` runs on a file's text, split out so the HTTP
+    and MCP surfaces can repair markup that never touches disk: until
+    2026-12-10 the audit half of the loop reached every surface and the repair
+    half reached the command line and the library only.
+
+    Parameters
+    ----------
+    raw : str
+        HTML source with ``\\n`` line endings. A fragment is fine.
+    laws : set of str, optional
+        Subset of :data:`LAW_REGISTRY` keys. ``None`` runs them all; laws
+        without a fixer are reported, never edited.
+    label : str, optional
+        What to record as each finding's ``path``.
+
+    Returns
+    -------
+    (str, int, int, list of Finding)
+        ``(html, applied, skipped, remaining)``: the repaired markup, the
+        edits made over every pass, the findings of the first pass no fixer
+        could resolve, and the findings left in the result.
+
+    Examples
+    --------
+    >>> html, applied, _, _ = fix_html('<form><div onclick="go()">Go</div></form>', {"jakob"})
+    >>> html
+    '<form><button type="button" onclick="go()">Go</button></form>'
+    """
+    laws = set(LAW_REGISTRY) if laws is None else laws
+    bare_lines: list[str] = _split_lines(raw)
+
+    def current_text() -> str:
+        """The working copy as text, with the input's own trailing newline."""
+        text: str = "\n".join(bare_lines)
+        return text + "\n" if raw.endswith("\n") else text
+
+    applied: int = 0
+    skipped: int = 0
+
     # Live fix loop. Re-audit after each round so fixers that create
     # new findings (Jakob) reach a fixed point. The re-audit reads the
     # working copy in memory: writing the file before every pass rewrote it
     # even when no fixer had changed a byte.
     skipped_seen: bool = False
     for _ in range(MAX_FIX_ITERATIONS):
-        findings = audit_html(current_text(), laws, label)
+        findings: list[Finding] = audit_html(current_text(), laws, label)
         round_applied: int = 0
         round_skipped: int = 0
         # Lines a fixer that does not go by column has just rewritten.
@@ -1784,13 +1836,9 @@ def fix_file(
             skipped_seen = True
         if round_applied == 0:
             break
-    # Write only when a fixer changed something, in the file's own line
-    # endings, then re-audit the result for the truthful remaining list.
+    # Re-audit the result for the truthful remaining list.
     final: str = current_text()
-    if final != raw:
-        path.write_bytes(final.replace("\n", newline).encode("utf-8"))
-    remaining: list[Finding] = audit_html(final, laws, label)
-    return applied, skipped, remaining
+    return final, applied, skipped, audit_html(final, laws, label)
 
 
 def audit_html(
