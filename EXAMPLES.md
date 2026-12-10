@@ -124,7 +124,7 @@ The repaired file:
 ```html
 <!DOCTYPE html><html><body>
 <button class="px-4 bg-blue-600 min-h-11 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue">Go</button>
-<button class="cursor-pointer min-h-11 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue">Menu</button>
+<button type="button" class="cursor-pointer min-h-11 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue">Menu</button>
 </body></html>
 ```
 
@@ -135,12 +135,15 @@ freshly minted `<button>`, which the loop then fixes in a later pass;
 
 Laws with a fixer: `fitts` (adds `min-h-11`), `aesthetic-usability`
 (adds `focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue`),
-`miller` (splits a long digit-bearing run of visible text into groups of
-four with non-breaking spaces, and leaves the same run in an `href` or any
-other attribute alone; names such as `GMTED2010` are never flagged, so never
-split), `jakob` (rewrites the clickable `<div>` or `<span>` itself, never a
-wrapper around it, to a real `<button>`, removing `role="button"`, when it
-opens and closes on one line and holds no real control). A fixer can only add
+`miller` (splits the reported code, at the place it was found in visible
+text, into groups of four with non-breaking spaces: from the right for
+digits, from the left when it holds a letter; the same run in an `href` or
+any other attribute is left alone, and names such as `GMTED2010` or
+`word2vec` are never flagged, so never split), `jakob` (rewrites the
+clickable `<div>` or `<span>` itself, never a wrapper around it, to a real
+`<button type="button">`, removing `role="button"`, when it opens and closes
+on one line and holds neither a real control nor block content such as a
+`<p>`; without `type="button"` it would submit the form around it). A fixer can only add
 tokens to a `class="…"` attribute that already exists on the element;
 an element with no `class` attribute at all, or with its `class` on
 another line than the one its tag opens on, is reported but left

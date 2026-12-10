@@ -35,28 +35,37 @@ Eight laws, in the order the checks run. The slug is the name every surface uses
 |---|---|---|---|---|
 | `hick` | Hick's Law | error | A `<nav>` showing more than 7 top-level `<a>` or `<button>` choices on one screen (see below) | no |
 | `choice-overload` | Choice overload | warning | A `<section>` or `<div>` whose classes contain `pricing` or `plans` and `grid` or `flex`, with more than 4 direct `<article>` or `<div>` columns | no |
-| `miller` | Miller's Law | warning | A visible run of 8 or more letters and digits, with at least one digit (codes, IDs, card numbers) | yes |
-| `jakob` | Jakob's Law | error | A `<div>` or `<span>` with `onclick`, `role="button"` or `cursor-pointer`, and no real `<button>`, `<a>`, `<input>`, `<select>` or `<summary>` child | yes |
+| `miller` | Miller's Law | warning | A visible word of 8 or more letters and digits shaped like a code: digits only, or capitals and digits (order, card, phone and VAT (value-added tax) numbers) | yes |
+| `jakob` | Jakob's Law | error | A `<div>` or `<span>` with `onclick`, `role="button"` or `cursor-pointer`, and no real `<button>`, `<a>`, `<input>`, `<select>` or `<summary>` inside it, at any depth | yes |
 | `fitts` | Fitts's Law | warning | An interactive element with no `h-`, `min-h-` or `size-` class of at least `11` (44 px), or `full`, `screen`, `auto` | yes |
 | `aesthetic-usability` | Aesthetic-usability effect | warning | An interactive element with no `focus-visible:ring-*` or `focus:ring-*` class | yes |
-| `selective-attention` | Selective attention | warning | A `<span>` coloured `text-red-*`, `text-green-*`, `text-amber-*`, `text-yellow-*` or `text-orange-*`, with no status word ("error", "ok", "pending"…) and no `<svg>` or `<img>` child | no |
-| `tesler` | Tesler's Law | warning | An `HH:MM` time with no timezone token (`UTC`, `GMT`, `Z`, `+02:00`, `Europe/Paris`…) within 40 characters | no |
+| `selective-attention` | Selective attention | warning | A `<span>` coloured `text-red-*`, `text-green-*`, `text-amber-*`, `text-yellow-*` or `text-orange-*`, with no status word ("error", "ok", "pending"…) in its text, nested text, `aria-label` or `title`, and no `<svg>` or `<img>` inside | no |
+| `tesler` | Tesler's Law | warning | A clock time `H:MM` a person is shown (text, or a `title`, `alt`, `placeholder`, `aria-label`, `aria-valuetext` value) with no timezone token (`UTC`, `GMT`, `Z`, `+02:00`, `Europe/Paris`…) within 40 characters | no |
 
 Interactive elements are `<button>`, `<a>`, `<input>`, `<select>`, `<textarea>` and
 `<summary>`. What each check leaves alone:
 
-- **Miller** reads visible text only: it skips the lines of a `<script>` or `<style>`
-  block, the tags themselves with their attributes (and, on a tag split across lines,
-  the values of `class`, `id`, `href` and `src`), purely alphabetic words, and names
-  shaped as three or more letters followed by digits only (`GMTED2010`, `LANDSAT8`,
-  `ISO14001`): those are names of standards or datasets, and the fixer would otherwise
-  split them with non-breaking spaces.
+- **Miller** reads whole words of visible text, as the HTML parser sees it. It skips
+  tags, attributes, comments, `<script>` and `<style>`, and the text of `<code>`,
+  `<pre>`, `<kbd>`, `<samp>`, `<var>`, `<textarea>`, `<template>`, of any element marked
+  `translate="no"`, and of the classes `notranslate` and `pre` (the literal text of
+  Sphinx documentation). Within a word, it skips one holding a lower-case letter
+  (`word2vec`, `b64encode`), part of a longer token (a URL, a file name, a model id
+  such as `claude-3-5-sonnet-20241022`, a decimal such as `0.00004472`), a compact
+  date (`20241022`), and names shaped as three or more letters followed by digits only
+  (`GMTED2010`, `LANDSAT8`, `ISO14001`). Each of these is a name or a number, and the
+  fixer would otherwise split it with non-breaking spaces.
 - **Jakob** also leaves a styled `<span>` or `<div>` inside a `<label>` that holds an
-  `<input>`, `<select>` or `<textarea>`: the form control carries the semantics.
+  `<input>`, `<select>` or `<textarea>`: the form control carries the semantics. An
+  `onclick` on a container of real controls, however deep, is event delegation and is
+  left alone too.
 - **Fitts** skips `<input type="hidden">`, and treats an `<a>` as a text link rather
   than a button unless it carries `inline-flex`, `flex`, `block`, `btn`, `button`, or a
   `bg-` or `border-` class.
-- **Tesler** skips a time that sits in a duration context: the words `duration`,
+- **Tesler** skips what is no clock time: a time in a script, a style, a comment, a
+  code block or an attribute nobody is shown; one glued to a word or a path (the
+  `1:22` of docket `1:22-cv-01461`); one past 24 hours or 59 minutes (`48:00` is a
+  position in a recording). It also skips a time that sits in a duration context: the words `duration`,
   `elapsed`, `remaining`, `currentTime`, `runtime`, `length`, a `data-ra-` attribute, an
   `ra-time` class, a range input, `<progress>`, `<audio>` or `<video>`. A playback
   position has no timezone.
@@ -165,8 +174,8 @@ Four laws have a fixer. The other four (`hick`, `choice-overload`,
 |---|---|
 | `fitts` | Adds `min-h-11` to the element's `class` attribute. |
 | `aesthetic-usability` | Adds `focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue`. |
-| `miller` | Splits the visible run into groups of four from the right, joined by non-breaking spaces. The same run in a tag (an `href`, a `data-` value) is left as it is. |
-| `jakob` | Rewrites the clickable `<div>` or `<span>` to `<button>`, and removes `role="button"`, when it opens and closes on one line and holds no real control. A wrapper around it is left alone. |
+| `miller` | Splits the reported code, where it was found, into groups of four joined by non-breaking spaces: from the right for digits (`1 2345 6789`), from the left when it holds a letter, as an IBAN (International Bank Account Number) or a VAT number is printed (`FR34 8993 1345 6`). The same run in a tag (an `href`, a `data-` value) is left as it is. |
+| `jakob` | Rewrites the clickable `<div>` or `<span>` to `<button type="button">`, and removes `role="button"`, when it opens and closes on one line and holds neither a real control nor content a button may not hold (a `<p>`, a `<div>`, a list). Without `type="button"`, a button inside a `<form>` would submit it. A `type` already written is kept, and a wrapper around the element is left alone. |
 
 The fixer re-audits and repeats, up to five passes, because rewriting a `<div>` into a
 `<button>` creates new Fitts and focus-ring findings. A second run on a repaired file
@@ -209,7 +218,8 @@ uvicorn sprezzature_ux_laws.api:app --host 127.0.0.1 --port 8000
 | `POST /v1/audit` | `audit_interface` | Body `{"html": "...", "laws": [...]}`; an empty `laws` runs all eight. Returns `findings` (`law`, `severity`, `line`, `message`) and the `errors` and `warnings` counts. |
 
 An unknown slug in `laws` returns HTTP 400, rather than a clean report for checks that
-never ran. Interactive documentation is served at `/docs` and `/redoc`. Run this way,
+never ran. An `html` longer than 10 million characters returns HTTP 422: the server
+audits markup from anyone who reaches it, and the bound caps what one request costs. Interactive documentation is served at `/docs` and `/redoc`. Run this way,
 uvicorn serves the routes only: the MCP endpoint is mounted by `sprezzature-ux-laws-mcp`
 (below), which serves the same routes and `/mcp` together.
 

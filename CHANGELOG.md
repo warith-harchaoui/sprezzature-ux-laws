@@ -7,6 +7,21 @@ All notable changes to sprezzature-ux-laws are documented here.
 ### Added
 
 - Every command line ends its `--help` on one line, after a blank one: `⭐️ on GitHub: https://github.com/warith-harchaoui/sprezzature-ux-laws`. A test checks it for each console script. README.md and LISEZMOI.md carry one invitation to star the repository, right after the paragraph that says what the tool does.
+- `POST /v1/audit` refuses an `html` longer than 10 million characters with HTTP 422. The server audits markup from anyone who reaches it; the bound caps what one request costs.
+
+### Fixed
+
+Found on 2026-12-10 by running the audit and `--fix` over 509 real pages and a set of hostile inputs.
+
+- **Miller's fixer no longer splits names and numbers.** It cut any eight letters and digits out of whatever surrounded them, and wrote non-breaking spaces into 261 distinct strings that were not codes: `word2vec`, a model id inside `<pre>` (`claude-3-5-sonnet-20241022`), the file name `ILSVRC2012_test_00004472.JPEG`, a DOI (Digital Object Identifier), the decimal `0.00004472`. The rule now reads whole words of visible text through the HTML parser, skips code (`<code>`, `<pre>`, `<kbd>`, `<samp>`, `<var>`, `<textarea>`, `<template>`, `translate="no"`, classes `notranslate` and `pre`), and flags only the shape of a code: digits, or capitals and digits. Each finding carries its column, and the fixer edits that occurrence only.
+- **A code holding a letter is grouped from the left**, as an IBAN (International Bank Account Number) or a VAT (value-added tax) number is printed: `FR34899313456` became `F R348 9931 3456`, it now becomes `FR34 8993 1345 6`.
+- **Tesler's rule reads only what a person is shown**: text, and the `title`, `alt`, `placeholder`, `aria-label` and `aria-valuetext` values. It reported a JavaScript ternary (`narrow?20:22`), the `1:22` of a docket number in a URL, times inside comments and code blocks, and positions such as `48:00`. A zone written in words ("Chicago time", "universal time", "heure de Paris") now counts as a timezone.
+- **Jakob's fixer writes `<button type="button">`.** A `<button>` with no `type` inside a `<form>` submits it, which the `<div>` it replaced never did. The fixer also leaves an element holding block content (a `<p>`, a `<div>`, a list), which a button may not hold.
+- **Jakob's rule leaves event delegation alone**: an `onclick` on a container whose real controls sit deeper than its direct children was reported as a fake button.
+- **Selective attention hears the channels its message names**: a status word in `aria-label`, `title` or nested text (a visually hidden `<span class="sr-only">Error</span>`) now counts.
+- **Hick's rule skips what the `hidden` attribute hides**, as it already skipped Tailwind's `hidden` class.
+- **No fixer writes into a `<textarea>` or a `<title>`.** Older Python releases (3.11.6 and 3.12.7, measured) parse their content as tags, and the Fitts fixer wrote classes into what a user had typed.
+- **Hostile input is audited in linear time.** 200 000 `<` took 39 s, 50 000 times on one line took 145 s, a `<nav>` with 2 000 links under 3 000 nested `<div>` took 7 s; each now takes under a second.
 
 ## [1.5.1] — 2026-11-19
 

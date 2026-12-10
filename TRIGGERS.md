@@ -71,12 +71,12 @@ This table is for reading the findings back to a user in their own terms.
 |---|---|---|---|
 | `hick` | top-level choices in one `<nav>`, per screen | error | "there are too many options", "this menu is enormous" |
 | `choice-overload` | columns of a pricing or plans grid | warning | "I can't decide", "this pricing table is overwhelming" |
-| `miller` | visible runs of 8 or more letters and digits | warning | "I can't hold this in my head" |
+| `miller` | visible codes of 8 or more digits, or capitals and digits | warning | "I can't hold this in my head" |
 | `jakob` | a `<div>` or `<span>` acting as a button | error | "this doesn't work like everything else does" |
 | `fitts` | hit area of interactive elements (Tailwind pages) | warning | "the button is tiny", "I keep missing it" |
 | `aesthetic-usability` | focus ring on interactive elements (Tailwind pages) | warning | "it looks unfinished", "I can't see where I am with the keyboard" |
 | `selective-attention` | a status `<span>` signalled by colour only | warning | "I never saw that", "the warning is invisible" |
-| `tesler` | `HH:MM` times without a timezone | warning | "what time is that, mine or theirs?" |
+| `tesler` | clock times a person is shown without a timezone | warning | "what time is that, mine or theirs?" |
 
 On a page that does not use Tailwind CSS (Cascading Style Sheets, the rules that give a
 web page its colours, fonts and layout), `fitts` and `aesthetic-usability` each return

@@ -41,29 +41,40 @@ toutes les surfaces emploient.
 |---|---|---|---|---|
 | `hick` | Loi de Hick | error | Un `<nav>` qui montre plus de 7 choix de premier niveau (`<a>` ou `<button>`) sur un même écran (voir plus bas) | non |
 | `choice-overload` | Surcharge de choix | warning | Une `<section>` ou un `<div>` dont les classes contiennent `pricing` ou `plans` et `grid` ou `flex`, avec plus de 4 colonnes directes `<article>` ou `<div>` | non |
-| `miller` | Loi de Miller | warning | Une suite visible de 8 lettres et chiffres ou plus, dont au moins un chiffre (codes, identifiants, numéros de carte) | oui |
-| `jakob` | Loi de Jakob | error | Un `<div>` ou un `<span>` portant `onclick`, `role="button"` ou `cursor-pointer`, sans enfant `<button>`, `<a>`, `<input>`, `<select>` ou `<summary>` | oui |
+| `miller` | Loi de Miller | warning | Un mot visible de 8 lettres et chiffres ou plus qui a la forme d'un code : des chiffres seuls, ou des capitales et des chiffres (numéros de commande, de carte, de téléphone, de TVA (taxe sur la valeur ajoutée)) | oui |
+| `jakob` | Loi de Jakob | error | Un `<div>` ou un `<span>` portant `onclick`, `role="button"` ou `cursor-pointer`, sans `<button>`, `<a>`, `<input>`, `<select>` ni `<summary>` à l'intérieur, à quelque profondeur que ce soit | oui |
 | `fitts` | Loi de Fitts | warning | Un élément interactif sans classe `h-`, `min-h-` ou `size-` d'au moins `11` (44 px), ou `full`, `screen`, `auto` | oui |
 | `aesthetic-usability` | Effet esthétique-utilisabilité | warning | Un élément interactif sans classe `focus-visible:ring-*` ni `focus:ring-*` | oui |
-| `selective-attention` | Attention sélective | warning | Un `<span>` coloré `text-red-*`, `text-green-*`, `text-amber-*`, `text-yellow-*` ou `text-orange-*`, sans mot d'état (« error », « ok », « pending »…) ni enfant `<svg>` ou `<img>` | non |
-| `tesler` | Loi de Tesler | warning | Une heure `HH:MM` sans marqueur de fuseau (`UTC`, `GMT`, `Z`, `+02:00`, `Europe/Paris`…) à moins de 40 caractères | non |
+| `selective-attention` | Attention sélective | warning | Un `<span>` coloré `text-red-*`, `text-green-*`, `text-amber-*`, `text-yellow-*` ou `text-orange-*`, sans mot d'état (« error », « ok », « pending »…) dans son texte, le texte de ses descendants, son `aria-label` ou son `title`, ni `<svg>` ou `<img>` à l'intérieur | non |
+| `tesler` | Loi de Tesler | warning | Une heure `H:MM` montrée à quelqu'un (le texte, ou la valeur d'un `title`, `alt`, `placeholder`, `aria-label`, `aria-valuetext`) sans marqueur de fuseau (`UTC`, `GMT`, `Z`, `+02:00`, `Europe/Paris`…) à moins de 40 caractères | non |
 
 Les éléments interactifs sont `<button>`, `<a>`, `<input>`, `<select>`, `<textarea>` et
 `<summary>`. Ce que chaque vérification laisse passer :
 
-- **Miller** ne lit que le texte visible : il ignore les lignes d'un bloc `<script>`
-  ou `<style>`, les balises elles-mêmes avec leurs attributs (et, sur une balise coupée
-  en plusieurs lignes, les valeurs de `class`, `id`, `href` et `src`), les mots purement
-  alphabétiques, et les noms formés d'au moins trois lettres suivies de chiffres
-  seulement (`GMTED2010`, `LANDSAT8`, `ISO14001`) : ce sont des noms de normes ou de
-  jeux de données, que le correcteur couperait sinon d'espaces insécables.
+- **Miller** lit des mots entiers de texte visible, tel que l'analyseur HTML le voit. Il
+  ignore les balises, les attributs, les commentaires, `<script>` et `<style>`, et le texte
+  de `<code>`, `<pre>`, `<kbd>`, `<samp>`, `<var>`, `<textarea>`, `<template>`, de tout
+  élément marqué `translate="no"`, et des classes `notranslate` et `pre` (le texte
+  littéral d'une documentation Sphinx). Parmi les mots, il ignore celui qui contient une
+  minuscule (`word2vec`, `b64encode`), celui qui fait partie d'un jeton plus long (une
+  URL, un nom de fichier, un identifiant de modèle comme `claude-3-5-sonnet-20241022`, un
+  décimal comme `0.00004472`), une date compacte (`20241022`), et les noms formés d'au
+  moins trois lettres suivies de chiffres seulement (`GMTED2010`, `LANDSAT8`,
+  `ISO14001`). Chacun est un nom ou un nombre, que le correcteur couperait sinon
+  d'espaces insécables.
 - **Jakob** laisse aussi passer un `<span>` ou un `<div>` stylé à l'intérieur d'un
   `<label>` qui contient un `<input>`, un `<select>` ou un `<textarea>` : c'est le
-  contrôle de formulaire qui porte la sémantique.
+  contrôle de formulaire qui porte la sémantique. Un `onclick` posé sur un conteneur de
+  vrais contrôles, à quelque profondeur qu'ils soient, est une délégation d'événements,
+  laissée tranquille elle aussi.
 - **Fitts** ignore `<input type="hidden">`, et traite un `<a>` comme un lien de texte
   plutôt que comme un bouton, sauf s'il porte `inline-flex`, `flex`, `block`, `btn`,
   `button`, ou une classe `bg-` ou `border-`.
-- **Tesler** ignore une heure placée dans un contexte de durée : les mots `duration`,
+- **Tesler** ignore ce qui n'est pas une heure : une heure dans un script, un style, un
+  commentaire, un bloc de code ou un attribut que personne ne voit ; une heure collée à
+  un mot ou à un chemin (le `1:22` du dossier `1:22-cv-01461`) ; au-delà de 24 heures ou
+  de 59 minutes (`48:00` est une position dans un enregistrement). Il ignore aussi une
+  heure placée dans un contexte de durée : les mots `duration`,
   `elapsed`, `remaining`, `currentTime`, `runtime`, `length`, un attribut `data-ra-`, une
   classe `ra-time`, un curseur `type="range"`, `<progress>`, `<audio>` ou `<video>`. Une
   position de lecture n'a pas de fuseau horaire.
@@ -179,8 +190,8 @@ retouche de texte.
 |---|---|
 | `fitts` | Ajoute `min-h-11` à l'attribut `class` de l'élément. |
 | `aesthetic-usability` | Ajoute `focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue`. |
-| `miller` | Coupe la suite visible en groupes de quatre depuis la droite, joints par des espaces insécables. La même suite dans une balise (un `href`, une valeur `data-`) reste telle quelle. |
-| `jakob` | Réécrit le `<div>` ou le `<span>` cliquable en `<button>`, et retire `role="button"`, s'il s'ouvre et se ferme sur la même ligne et ne contient aucun vrai contrôle. Un conteneur autour de lui reste intact. |
+| `miller` | Coupe le code signalé, là où il a été trouvé, en groupes de quatre joints par des espaces insécables : depuis la droite pour des chiffres (`1 2345 6789`), depuis la gauche s'il contient une lettre, comme on imprime un IBAN (International Bank Account Number, le numéro de compte bancaire international) ou un numéro de TVA (`FR34 8993 1345 6`). La même suite dans une balise (un `href`, une valeur `data-`) reste telle quelle. |
+| `jakob` | Réécrit le `<div>` ou le `<span>` cliquable en `<button type="button">`, et retire `role="button"`, s'il s'ouvre et se ferme sur la même ligne et ne contient ni vrai contrôle ni contenu interdit dans un bouton (un `<p>`, un `<div>`, une liste). Sans `type="button"`, un bouton placé dans un `<form>` l'enverrait. Un `type` déjà écrit est gardé, et un conteneur autour de l'élément reste intact. |
 
 Le correcteur réaudite et recommence, jusqu'à cinq passes, parce que réécrire un
 `<div>` en `<button>` crée de nouveaux constats Fitts et anneau de focus. Une seconde
@@ -223,7 +234,9 @@ uvicorn sprezzature_ux_laws.api:app --host 127.0.0.1 --port 8000
 | `POST /v1/audit` | `audit_interface` | Corps `{"html": "...", "laws": [...]}` ; une liste `laws` vide exécute les huit. Rend `findings` (`law`, `severity`, `line`, `message`) et les comptes `errors` et `warnings`. |
 
 Un identifiant inconnu dans `laws` rend une erreur HTTP 400, plutôt qu'un rapport
-propre pour des vérifications qui n'ont pas tourné. La documentation interactive est
+propre pour des vérifications qui n'ont pas tourné. Un `html` de plus de 10 millions de
+caractères rend une erreur HTTP 422 : le serveur audite le balisage de quiconque
+l'atteint, et la borne plafonne ce que coûte une requête. La documentation interactive est
 servie sur `/docs` et `/redoc`. Lancé ainsi, uvicorn ne sert que les routes : le point
 d'accès MCP est monté par `sprezzature-ux-laws-mcp` (plus bas), qui sert les mêmes
 routes et `/mcp` ensemble.
