@@ -13,6 +13,8 @@ Author
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 pytest.importorskip("fastapi")
@@ -91,7 +93,7 @@ def test_mcp_mounts_and_publishes_the_tools() -> None:
     assert "audit_interface" in {t.name for t in mcp.tools}
 
 
-def _documented_routes(app):
+def _documented_routes(app: Any) -> list[Any]:
     """This package's own tools -- fastapi-mcp mounts its transport route on
     the same app, and that one is not ours to document."""
     return [

@@ -21,7 +21,12 @@ ENTRY_POINTS = [
 
 
 @pytest.mark.parametrize(("name", "target"), ENTRY_POINTS, ids=[n for n, _ in ENTRY_POINTS])
-def test_the_help_ends_with_the_star_line(name, target, monkeypatch, capsys):
+def test_the_help_ends_with_the_star_line(
+    name: str,
+    target: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     module, attr = target.split(":")
     main = getattr(importlib.import_module(module), attr)
     monkeypatch.setattr(sys, "argv", [name, "--help"])
