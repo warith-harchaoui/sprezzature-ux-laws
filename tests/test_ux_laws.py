@@ -465,8 +465,8 @@ def test_miller_fix_leaves_the_markup_alone(tmp_path: Path) -> None:
 
     assert 'href="/orders/AB12CD34EF"' in text
     assert 'data-sku="XAB12CD34EF"' in text
-    assert f">Order AB{nbsp}12CD{nbsp}34EF</a>" in text
-    assert f">AB{nbsp}12CD{nbsp}34EF</p>" in text
+    assert f">Order AB12{nbsp}CD34{nbsp}EF</a>" in text
+    assert f">AB12{nbsp}CD34{nbsp}EF</p>" in text
     # One edit per finding: the old fixer needed four for these two.
     assert applied == 2
     assert not remaining
@@ -485,14 +485,14 @@ def test_jakob_fix_rewrites_the_clickable_element_not_its_wrapper(tmp_path: Path
     page = tmp_path / "card.html"
     page.write_text(
         '<div class="card"><span onclick="go()">Open</span></div>\n'
-        '<div role="button" class="tile"><div>inner</div> more</div>\n',
+        '<div role="button" class="tile"><span>inner</span> more</div>\n',
         encoding="utf-8",
     )
     applied, _, remaining = fix_file(page, {"jakob"})
     text = page.read_text(encoding="utf-8")
 
-    assert '<div class="card"><button onclick="go()">Open</button></div>' in text
-    assert '<button class="tile"><div>inner</div> more</button>' in text
+    assert '<div class="card"><button type="button" onclick="go()">Open</button></div>' in text
+    assert '<button type="button" class="tile"><span>inner</span> more</button>' in text
     assert text.count("<button") == 2
     assert applied == 2
     assert not remaining
@@ -683,7 +683,7 @@ def test_a_clock_time_in_an_attribute_still_warns() -> None:
 
 
 def test_an_unknown_slug_in_ignore_is_refused_like_one_in_only(
-    tmp_path: Path, capsys
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """``--ignore`` with a misspelt slug exits 2, the same as ``--only``.
 
@@ -715,7 +715,7 @@ def test_the_click_command_refuses_an_unknown_ignore_too(tmp_path: Path) -> None
 
 
 def test_a_missing_path_is_refused_by_the_per_tool_script(
-    tmp_path: Path, capsys
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """``sprezzature-ux-laws-audit`` exits 2 on a path that does not exist.
 

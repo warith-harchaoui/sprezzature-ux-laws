@@ -33,10 +33,13 @@ Law                                  Severity   Trigger
 ==================================  =========  =================================================================
 Hick's Law                           error      ``<nav>`` with more than seven top-level ``<a>`` or ``<button>``
 Choice Overload                      warning    Pricing-grid pattern with more than four columns
-Miller's Law                         warning    Visible run ≥ 8 chars that contains at least one digit
-                                                (codes / IDs / phone numbers; pure-alphabetic words
-                                                are skipped to suppress false positives on ordinary
-                                                English such as "collaborators" or "implementation")
+Miller's Law                         warning    A visible word of ≥ 8 letters and digits shaped like a
+                                                code: all digits, or capitals and digits (order numbers,
+                                                card and phone numbers). Words with a lower-case letter
+                                                (``word2vec``), parts of a longer token (a URL, a file
+                                                name, a decimal), compact dates and text in ``<code>``,
+                                                ``<pre>``, ``<kbd>``, ``<samp>`` or ``<textarea>`` are
+                                                left alone
 Jakob's Law                          error      Clickable ``<div>`` / ``<span>`` (``role="button"`` or
                                                 ``onclick=`` / ``cursor-pointer``) with no real control child
 Fitts's Law                          warning    Interactive element with no ``h-``, ``min-h-`` or ``size-`` class
@@ -45,8 +48,9 @@ Aesthetic-Usability                  warning    Interactive element missing ``fo
                                                 ``focus:ring-*``
 Selective Attention                  warning    Status ``<span>`` whose only signal is ``text-red-*`` /
                                                 ``text-green-*`` (no icon, no text label like "error"/"ok")
-Tesler's Law                         warning    Plain ``HH:MM`` time string with no neighbouring timezone
-                                                token (``UTC``, ``GMT``, ``+0X``, ``Z``, named TZ)
+Tesler's Law                         warning    Visible ``HH:MM`` clock time with no neighbouring timezone
+                                                token (``UTC``, ``GMT``, ``+0X``, ``Z``, named TZ); not
+                                                in scripts, attributes, code or comments
 ==================================  =========  =================================================================
 
 Usage
@@ -99,6 +103,7 @@ Author
 
 from __future__ import annotations
 
+import bisect
 import json
 import re
 import sys
@@ -155,11 +160,62 @@ RE_TW_STATUS_COLOUR: re.Pattern[str] = re.compile(
     r"(?:[a-z-]+:)*text-(red|green|amber|yellow|orange)-\d{3}"
 )
 
-#: Regex catching a contiguous run of ≥ 8 alphanumeric characters with no
-#: space, dash, slash, or non-breaking space. Used by the Miller check.
+#: A whole word of ≥ 8 ASCII letters and digits. The Miller check matches it
+#: against a word of visible text with its surrounding punctuation removed,
+#: never against a slice of a longer token: ``word2vec`` in prose, the date
+#: in ``claude-3-5-sonnet-20241022`` and the digits of ``0.00004472`` all
+#: matched the old pattern, and the fixer split them.
 RE_LONG_RUN: re.Pattern[str] = re.compile(r"[A-Za-z0-9]{8,}")
 
-#: An HTML comment, possibly over several lines. Used by the Miller check.
+#: What a code looks like once it is a whole word: digits only, or capitals
+#: and digits. A lower-case letter beside a digit is an identifier or a word
+#: (``word2vec``, ``b64encode``, ``Audio8Engine``, ``cranmer2023pysr``), which
+#: nobody reads back group by group.
+RE_CODE_SHAPE: re.Pattern[str] = re.compile(r"[A-Z0-9]*[0-9][A-Z0-9]*")
+
+#: A compact date, ``YYYYMMDD``: eight digits, but a date, not a code.
+RE_COMPACT_DATE: re.Pattern[str] = re.compile(
+    r"(?:19|20)\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])"
+)
+
+#: Punctuation that may stand around a word without being part of it.
+_WORD_LEADING: str = "([{\"'«“‘¿¡+"
+_WORD_TRAILING: str = ")]}\"'»”’.,;:!?…"
+
+#: Elements whose text is not prose: code, sample output, keys, a value the
+#: reader types. A run inside them is copied, never read in chunks, and the
+#: fixer must not touch it. ``script`` and ``style`` are not text at all.
+TEXT_SKIP_TAGS: frozenset[str] = frozenset(
+    {"script", "style", "code", "pre", "kbd", "samp", "var", "textarea", "template"}
+)
+
+#: Classes and an attribute that say the same about any element: docutils
+#: and Sphinx mark literal text ``<span class="pre">``, and ``translate="no"``
+#: or ``notranslate`` asks every tool to leave the text as written.
+TEXT_SKIP_CLASSES: frozenset[str] = frozenset({"pre", "notranslate"})
+
+#: Elements with no end tag and no content.
+_VOID_TAGS: frozenset[str] = frozenset(
+    {
+        "area",
+        "base",
+        "br",
+        "col",
+        "embed",
+        "hr",
+        "img",
+        "input",
+        "link",
+        "meta",
+        "param",
+        "source",
+        "track",
+        "wbr",
+    }
+)
+
+#: An HTML comment, possibly over several lines. Kept for callers; the checks
+#: now read visible text through :func:`visible_text`.
 RE_COMMENT: re.Pattern[str] = re.compile(r"<!--.*?-->", re.S)
 
 #: Letters then digits and nothing after: the shape of a named standard or
@@ -169,7 +225,12 @@ RE_ACRONYM_NUMBER: re.Pattern[str] = re.compile(r"[A-Za-z]{3,}\d+")
 
 #: Regex catching ``HH:MM`` or ``HH:MM:SS`` time strings. The Tesler check
 #: then looks for a timezone token within 40 characters on either side.
-RE_TIME_STAMP: re.Pattern[str] = re.compile(r"\b\d{1,2}:\d{2}(?::\d{2})?\b")
+#: Glued to a word, a path or another number on either side, ``H:MM`` is part
+#: of something else: the ``1:22`` of docket ``1:22-cv-01461``, a ratio inside
+#: ``1:2:3``, a ternary ``narrow?20:22`` (scripts are no longer read at all).
+RE_TIME_STAMP: re.Pattern[str] = re.compile(
+    r"(?<![\w.:/?])(?<![A-Za-z]-)(\d{1,2}):(\d{2})(?::(\d{2}))?(?![\w:/]|-[A-Za-z]|\.\d)"
+)
 
 #: Regex of timezone tokens that suppress a Tesler warning when found near
 #: a ``HH:MM`` match. The bare ``\bZ\b`` alternative misses the common
@@ -182,6 +243,9 @@ RE_TIME_STAMP: re.Pattern[str] = re.compile(r"\b\d{1,2}:\d{2}(?::\d{2})?\b")
 #: words ending in ``Z`` (``AZ``, ``XZ99``), since it still requires a
 #: digit immediately before the ``Z``.
 #:
+#: A zone written in words counts: "2:45 p.m. Chicago time", "14:14
+#: universal time", "heure de Paris".
+#:
 #: A numeric offset has to look like one: glued to the minutes
 #: (``14:30+02:00``) or standing on its own (``14:30 +02:00``), and at most
 #: 14 hours. It used to be any sign followed by a digit, which ``px-4``,
@@ -190,7 +254,9 @@ RE_TIME_STAMP: re.Pattern[str] = re.compile(r"\b\d{1,2}:\d{2}(?::\d{2})?\b")
 RE_TZ_TOKEN: re.Pattern[str] = re.compile(
     r"\b(?:UTC|GMT|CET|CEST|EST|EDT|PST|PDT|JST|Z)\b|(?<=\d)Z\b|"
     r"(?:(?<=:\d\d)|(?<![\w-]))[+-](?:0?\d|1[0-4])(?::?[0-5]\d)?\b|"
-    r"[A-Z][a-z]+/[A-Z][a-z_]+"
+    r"[A-Z][a-z]+/[A-Z][a-z_]+|"
+    # A zone named in words: "Chicago time", "universal time", "heure de Paris".
+    r"\b(?:[A-Z][a-z]+|universal|local) time\b|\bheure (?:de |d')[A-Z]"
 )
 
 #: Words that only turn up around a *duration*, not a time of day. A media
@@ -330,11 +396,25 @@ class Walker(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.elements: list[Element] = []
         self._stack: list[int] = []
+        self._tree_cache: tuple[int, list[list[int]], list[int]] | None = None
 
     # ── HTMLParser hooks ──────────────────────────────────────────────────
 
+    def _in_raw_text(self) -> bool:
+        """
+        Whether the parser stands inside a ``<textarea>`` or a ``<title>``.
+
+        Their content is text, never markup. Recent Python releases parse it
+        that way; older ones (3.11.6 and 3.12.7, measured on 2026-12-10)
+        report a ``<button>`` typed into a textarea as a tag, and the Fitts
+        fixer then wrote classes into what the user typed.
+        """
+        return bool(self._stack) and self.elements[self._stack[-1]].tag in {"textarea", "title"}
+
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         """Record an opening tag and its attributes for later rule checks."""
+        if self._in_raw_text():
+            return
         parent: int = self._stack[-1] if self._stack else -1
         line, column = self.getpos()
         elem: Element = Element(
@@ -390,6 +470,8 @@ class Walker(HTMLParser):
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         # Self-closing form (``<input … />``): same as start but no push.
         """Record a self-closing tag (e.g. ``<img/>``, ``<input/>``)."""
+        if self._in_raw_text():
+            return
         parent: int = self._stack[-1] if self._stack else -1
         line, column = self.getpos()
         self.elements.append(
@@ -408,6 +490,41 @@ class Walker(HTMLParser):
             return
         # Attach the raw text run to the element currently open.
         self.elements[self._stack[-1]].text_chunks.append(data)
+
+    # ── Tree indexes ──────────────────────────────────────────────────────
+
+    def tree(self) -> tuple[list[list[int]], list[int]]:
+        """
+        Children lists and subtree ends, built once per parsed document.
+
+        The checks used to find an element's children by scanning every
+        element of the page, once per element they looked at: 6 000 clickable
+        ``<div>`` took seconds, and the HTTP surface audits markup anyone can
+        send. Elements are recorded in document order, so an element's
+        descendants are the contiguous slice ``idx + 1 .. last[idx]``.
+
+        Returns
+        -------
+        (list of list of int, list of int)
+            ``children[idx]``, the direct children in order, and
+            ``last[idx]``, the index of the last descendant (``idx`` itself
+            when there is none).
+        """
+        n: int = len(self.elements)
+        cached = self._tree_cache
+        if cached is not None and cached[0] == n:
+            return cached[1], cached[2]
+        children: list[list[int]] = [[] for _ in range(n)]
+        last: list[int] = list(range(n))
+        for i, elem in enumerate(self.elements):
+            if elem.parent != -1:
+                children[elem.parent].append(i)
+        for i in range(n - 1, -1, -1):
+            p: int = self.elements[i].parent
+            if p != -1 and last[i] > last[p]:
+                last[p] = last[i]
+        self._tree_cache = (n, children, last)
+        return children, last
 
 
 # ── Helpers used by multiple checks ────────────────────────────────────────
@@ -459,8 +576,12 @@ def _has_ancestor(walker: Walker, idx: int, tag: str) -> bool:
 
 
 def _short(snippet: str, max_chars: int = 120) -> str:
-    """Collapse whitespace and truncate a snippet for log lines."""
-    flat: str = " ".join(snippet.split())
+    """Collapse whitespace and truncate a snippet for log lines.
+
+    Only the head of a long snippet is read: on a minified page a line is the
+    whole document, and collapsing it once per finding was quadratic.
+    """
+    flat: str = " ".join(snippet[: max_chars * 8].split())
     return flat if len(flat) <= max_chars else flat[: max_chars - 1] + "…"
 
 
@@ -493,6 +614,165 @@ def _split_lines(text: str) -> list[str]:
     return lines
 
 
+def _line_starts(text: str) -> list[int]:
+    """Offset of the first character of each ``\\n``-separated line."""
+    return [0] + [m.end() for m in re.finditer("\n", text)]
+
+
+class _TextMap(HTMLParser):
+    """
+    Where the visible text of a document lies, offset for offset.
+
+    Records the spans the parser reports as text, outside the elements of
+    :data:`TEXT_SKIP_TAGS`, and the spans of character references. With
+    ``convert_charrefs`` off, a text span is the source verbatim, so its
+    offsets are offsets in the file.
+    """
+
+    def __init__(self, starts: list[int]) -> None:
+        """Start with the line offsets of the source about to be fed."""
+        super().__init__(convert_charrefs=False)
+        self._starts: list[int] = starts
+        #: Open elements, each with whether it hides its text from the checks.
+        self._open: list[tuple[str, bool]] = []
+        self._skip_depth: int = 0
+        #: ``(start, end, kind)``: ``"text"``, ``"attr"`` (the value of an
+        #: attribute in :data:`RE_READER_ATTR`), ``"space"`` (a no-break space
+        #: written as a reference) or ``"ref"`` (any other reference).
+        self.spans: list[tuple[int, int, str]] = []
+
+    def _here(self) -> int:
+        line, col = self.getpos()
+        return self._starts[line - 1] + col
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        """Open an element, noting whether its text is prose."""
+        self._attributes()
+        if tag in _VOID_TAGS:
+            return
+        values: dict[str, str] = {k: (v or "") for k, v in attrs}
+        skip: bool = (
+            tag in TEXT_SKIP_TAGS
+            or values.get("translate", "").lower() == "no"
+            or bool(TEXT_SKIP_CLASSES.intersection(values.get("class", "").split()))
+        )
+        self._open.append((tag, skip))
+        self._skip_depth += skip
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        """A self-closing tag: only what it says."""
+        self._attributes()
+
+    def _attributes(self) -> None:
+        """Record the values of the attributes a reader is shown."""
+        if self._skip_depth:
+            return
+        source: str | None = self.get_starttag_text()
+        if not source:
+            return
+        at: int = self._here()
+        for m in RE_READER_ATTR.finditer(source):
+            group: int = 2 if m.group(2) is not None else 3
+            self.spans.append((at + m.start(group), at + m.end(group), "attr"))
+
+    def handle_endtag(self, tag: str) -> None:
+        """Close it and whatever it left open; an end tag matching nothing is ignored."""
+        for depth in range(len(self._open) - 1, -1, -1):
+            if self._open[depth][0] == tag:
+                self._skip_depth -= sum(skip for _, skip in self._open[depth:])
+                del self._open[depth:]
+                return
+
+    def handle_data(self, data: str) -> None:
+        """Record a text span."""
+        if not self._skip_depth:
+            at: int = self._here()
+            self.spans.append((at, at + len(data), "text"))
+
+    def _reference(self, text: str) -> None:
+        if not self._skip_depth:
+            at: int = self._here()
+            kind: str = "space" if text.lower() in {"&nbsp;", "&#160;", "&#xa0;"} else "ref"
+            self.spans.append((at, at + len(text), kind))
+
+    def handle_entityref(self, name: str) -> None:
+        """A named reference: ``&amp;``, ``&nbsp;``…"""
+        self._reference(f"&{name};")
+
+    def handle_charref(self, name: str) -> None:
+        """A numeric reference: ``&#160;``, ``&#xa0;``…"""
+        self._reference(f"&#{name};")
+
+
+#: Attributes whose value a person is shown or read aloud: a tooltip, an
+#: alternative text, a placeholder, an accessible name or value.
+RE_READER_ATTR: re.Pattern[str] = re.compile(
+    r"""(?<![\w-])(title|alt|placeholder|aria-label|aria-valuetext)\s*=\s*(?:"([^"]*)"|'([^']*)')""",
+    re.I,
+)
+
+
+def visible_text(raw: str, *, attributes: bool = False) -> str:
+    """
+    The document with everything a reader does not see blanked out.
+
+    The result has the length of ``raw`` and keeps every ``\\n``, so an offset
+    in it is an offset in the file and a line is a line. Tags, attribute
+    values, comments, scripts, styles and the text of ``<code>``, ``<pre>``,
+    ``<kbd>``, ``<samp>``, ``<var>``, ``<textarea>`` and ``<template>`` become
+    spaces; a character reference becomes ``\\x00`` (it glues a word to its
+    neighbours without being a letter), except a no-break space, which stays
+    a space.
+
+    Miller's and Tesler's rules read lines of raw source until 2026-12-10, with
+    a pile of regular expressions to strip what was not text. Each pile leaked:
+    a JavaScript ternary was a clock time, a model id inside ``<pre>`` was a
+    code to chunk, and one of the expressions backtracked for 39 seconds over
+    200 000 ``<``. The parser already knows what is text.
+
+    Parameters
+    ----------
+    raw : str
+        HTML source with ``\\n`` line endings.
+    attributes : bool, default False
+        Keep the values of ``title``, ``alt``, ``placeholder``,
+        ``aria-label`` and ``aria-valuetext`` too: a person reads them, in a
+        tooltip or from a screen reader. Tesler's rule asks for them; Miller's
+        fixer edits text only, so its check does not.
+
+    Returns
+    -------
+    str
+        Same length as ``raw``; visible text in place, the rest blanked.
+    """
+    starts: list[int] = _line_starts(raw)
+    mapper: _TextMap = _TextMap(starts)
+    mapper.feed(raw)
+    mapper.close()
+    pieces: list[str] = []
+    cursor: int = 0
+
+    def blank(segment: str) -> str:
+        return re.sub(r"[^\n]", " ", segment)
+
+    for start, end, kind in mapper.spans:
+        if start < cursor:
+            continue
+        pieces.append(blank(raw[cursor:start]))
+        segment: str = raw[start:end]
+        if kind == "text" or (kind == "attr" and attributes):
+            pieces.append(segment)
+        elif kind == "attr":
+            pieces.append(blank(segment))
+        elif kind == "space":
+            pieces.append(" " * len(segment))
+        else:
+            pieces.append(re.sub(r"[^\n]", "\x00", segment))
+        cursor = end
+    pieces.append(blank(raw[cursor:]))
+    return "".join(pieces)
+
+
 # ── The law checks ─────────────────────────────────────────────────────────
 
 
@@ -520,66 +800,34 @@ def _ancestor_indices(walker: Walker, idx: int) -> list[int]:
     return chain
 
 
-def _visibility(walker: Walker, chain: list[int], stop: int) -> str:
+def _own_visibility(elem: Element) -> tuple[bool, bool, bool]:
     """
-    Resolve when a control is on screen, from its Tailwind display classes.
-
-    Walks the element and its ancestors up to (not including) ``stop``,
-    reading the responsive display utilities Tailwind writes:
+    What one element's own display rule says: ``(never, wide, narrow)``.
 
     * bare ``hidden`` with a ``<bp>:<display>`` sibling class
       (``hidden sm:inline``) means **wide only**: off screen on a phone,
       on screen from that breakpoint up.
     * ``<bp>:hidden`` without a bare ``hidden`` (``sm:hidden``) means
       **narrow only**: the mobile-menu button is the usual case.
-    * bare ``hidden`` with nothing to unhide it means **never**.
-    * anything else is **always**.
-
-    An ancestor that hides its subtree wins over a descendant that would
-    show: a link inside ``<div class="hidden sm:flex">`` is wide-only
-    whatever its own classes say. A chain carrying both a wide-only and a
-    narrow-only rule can never paint, so it reports ``never``.
+    * bare ``hidden`` with nothing to unhide it, or the HTML ``hidden``
+      attribute, means **never**: a sub-menu a script reveals on demand is
+      not on screen when the reader first faces the bar.
 
     This only models the two states Hick's Law cares about here, phone and
     desktop. A control that appears at ``md`` and disappears again at ``lg``
     is counted as wide-only, which is the safe direction: it over-counts
     rather than under-counts.
-
-    Parameters
-    ----------
-    walker : Walker
-        Parsed document.
-    chain : list of int
-        Ancestor indices for the element, nearest first, as returned by
-        ``_ancestor_indices``, with the element's own index prepended.
-    stop : int
-        Index of the ``<nav>`` the walk stops at.
-
-    Returns
-    -------
-    str
-        One of ``"always"``, ``"wide"``, ``"narrow"``, ``"never"``.
     """
-    wide: bool = False
-    narrow: bool = False
-    for k in chain:
-        if k == stop:
-            break
-        cls: list[str] = _classes(walker.elements[k])
-        unhides: bool = any(RE_BP_SHOW.fullmatch(c) for c in cls)
-        if "hidden" in cls:
-            if not unhides:
-                return "never"
-            wide = True
-        elif any(RE_BP_HIDDEN.fullmatch(c) for c in cls):
-            narrow = True
-    if wide and narrow:
-        return "never"
-    if wide:
-        return "wide"
-    if narrow:
-        return "narrow"
-    return "always"
+    if "hidden" in elem.attrs:
+        return True, False, False
+    cls: list[str] = _classes(elem)
+    if "hidden" in cls:
+        if not any(RE_BP_SHOW.fullmatch(c) for c in cls):
+            return True, False, False
+        return False, True, False
+    if any(RE_BP_HIDDEN.fullmatch(c) for c in cls):
+        return False, False, True
+    return False, False, False
 
 
 def check_hick(walker: Walker, path: str) -> list[Finding]:
@@ -601,7 +849,15 @@ def check_hick(walker: Walker, path: str) -> list[Finding]:
     Adding them up charges the reader for choices no screen ever shows at
     once, which is the opposite of what Hick's Law measures. The finding
     reports the worse of the phone count and the desktop count, and says
-    which one it is. See ``_visibility`` for how each control is placed.
+    which one it is. See ``_own_visibility`` for how each element is read;
+    an ancestor that hides its subtree wins over a descendant that would
+    show, and a chain carrying both a wide-only and a narrow-only rule never
+    paints.
+
+    One pass over the document, in document order: each element inherits
+    its nearest ``<nav>``, its grouping container and its visibility from its
+    parent. Walking every ancestor of every link, once per nav, took seconds
+    on a deep page.
 
     Parameters
     ----------
@@ -619,51 +875,45 @@ def check_hick(walker: Walker, path: str) -> list[Finding]:
         {"radiogroup", "tablist", "menubar", "listbox", "combobox"}
     )
     grouping_tags: frozenset[str] = frozenset({"details", "dialog", "menu"})
+    els: list[Element] = walker.elements
+    n: int = len(els)
+    # For descendants of i: the nearest nav at or above i, the grouping
+    # container between it and that nav, and the visibility flags gathered
+    # from i up to (not including) that nav.
+    nav_at: list[int] = [-1] * n
+    group_at: list[int] = [-1] * n
+    vis_at: list[tuple[bool, bool, bool]] = [(False, False, False)] * n
+    buckets: dict[int, dict[str, int]] = {}
+    counted: set[int] = set()
+    for i, elem in enumerate(els):
+        p: int = elem.parent
+        nav: int = nav_at[p] if p != -1 else -1
+        group: int = group_at[p] if p != -1 else -1
+        inherited: tuple[bool, bool, bool] = vis_at[p] if p != -1 else (False, False, False)
+        own = _own_visibility(elem)
+        vis = (inherited[0] or own[0], inherited[1] or own[1], inherited[2] or own[2])
+        if elem.tag in {"a", "button"} and nav != -1:
+            unit: int = group if group != -1 else i
+            if unit not in counted:
+                counted.add(unit)
+                never, wide, narrow = vis_at[group] if group != -1 else vis
+                if not never and not (wide and narrow):
+                    where: str = "wide" if wide else "narrow" if narrow else "always"
+                    bucket = buckets.setdefault(nav, {"always": 0, "wide": 0, "narrow": 0})
+                    bucket[where] += 1
+        if elem.tag == "nav":
+            nav_at[i], group_at[i], vis_at[i] = i, -1, (False, False, False)
+        else:
+            role: str = elem.attrs.get("role", "").lower()
+            is_group: bool = nav != -1 and (elem.tag in grouping_tags or role in grouping_roles)
+            nav_at[i] = nav
+            group_at[i] = i if is_group else group
+            vis_at[i] = vis
     out: list[Finding] = []
-    for idx, elem in enumerate(walker.elements):
-        if elem.tag != "nav":
-            continue
-        # Count distinct logical choices: each grouping container (one
-        # radiogroup, one details, …) counts as a single choice; any
-        # remaining direct interactive descendants count one each. Each
-        # unit lands in the breakpoint bucket its display classes put it in.
-        counted_groups: set[int] = set()
-        buckets: dict[str, int] = {"always": 0, "wide": 0, "narrow": 0}
-        for j, child in enumerate(walker.elements):
-            if j == idx:
-                continue
-            if child.tag not in {"a", "button"}:
-                continue
-            chain: list[int] = _ancestor_indices(walker, j)
-            # Must descend from THIS nav (the nearest nav ancestor must
-            # be ``idx``).
-            nav_idx: int | None = next((k for k in chain if walker.elements[k].tag == "nav"), None)
-            if nav_idx != idx:
-                continue
-            # Walk up from child to this nav; stop at the first grouping
-            # container we find; that container is the unit of choice.
-            grouped_under: int | None = None
-            for k in chain:
-                if k == idx:
-                    break
-                anc: Element = walker.elements[k]
-                role: str = anc.attrs.get("role", "").lower()
-                if anc.tag in grouping_tags or role in grouping_roles:
-                    grouped_under = k
-                    break
-            if grouped_under is not None:
-                if grouped_under in counted_groups:
-                    continue
-                counted_groups.add(grouped_under)
-                unit_chain: list[int] = [grouped_under] + [k for k in chain if k != grouped_under]
-            else:
-                unit_chain = [j] + chain
-            where: str = _visibility(walker, unit_chain, idx)
-            if where == "never":
-                continue
-            buckets[where] += 1
-        on_phone: int = buckets["always"] + buckets["narrow"]
-        on_desktop: int = buckets["always"] + buckets["wide"]
+    for nav_idx in sorted(buckets):
+        b = buckets[nav_idx]
+        on_phone: int = b["always"] + b["narrow"]
+        on_desktop: int = b["always"] + b["wide"]
         top_level: int = max(on_phone, on_desktop)
         if top_level > 7:
             viewport: str = "on a phone" if on_phone >= on_desktop else "on desktop"
@@ -672,7 +922,7 @@ def check_hick(walker: Walker, path: str) -> list[Finding]:
                     law="hick",
                     severity="error",
                     path=path,
-                    line=elem.line,
+                    line=els[nav_idx].line,
                     message=(
                         f"<nav> exposes {top_level} top-level choices "
                         f"{viewport} (> 7). Group, hide behind 'More', "
@@ -693,19 +943,15 @@ def check_choice_overload(walker: Walker, path: str) -> list[Finding]:
     which has more than four direct ``<article>`` / ``<div>``
     column children.
     """
+    children, _ = walker.tree()
     out: list[Finding] = []
     for idx, elem in enumerate(walker.elements):
         if elem.tag not in {"section", "div"}:
             continue
-        cls: list[str] = _classes(elem)
-        flat: str = " ".join(cls).lower()
+        flat: str = " ".join(_classes(elem)).lower()
         if not (("pricing" in flat or "plans" in flat) and ("grid" in flat or "flex" in flat)):
             continue
-        columns: int = sum(
-            1
-            for j, child in enumerate(walker.elements)
-            if child.parent == idx and child.tag in {"article", "div"}
-        )
+        columns: int = sum(1 for j in children[idx] if walker.elements[j].tag in {"article", "div"})
         if columns > 4:
             out.append(
                 Finding(
@@ -724,88 +970,53 @@ def check_choice_overload(walker: Walker, path: str) -> list[Finding]:
 
 def check_miller(path: str, lines: list[str]) -> list[Finding]:
     """
-    Miller's Law: flag visible alphanumeric runs of ≥ 8 characters.
+    Miller's Law: flag a visible code of ≥ 8 characters left unchunked.
 
-    Scans only the visible text of the file (lines outside ``<script>``
-    / ``<style>`` blocks). False positives on hashed CSS class names
-    are filtered by stripping ``class="…"``, ``id="…"``, ``href="…"`` and
-    ``src="…"`` values from the line before scanning. Runs with no digit,
-    and letters-then-digits names such as ``GMTED2010``, are skipped.
+    Reads words of visible text (see :func:`visible_text`): no tag, no
+    attribute, no comment, no script, style or code block. A word, once the
+    punctuation around it is removed, is flagged when it is eight or more
+    ASCII letters and digits shaped like a code: digits only, or capitals and
+    digits. Skipped: a word with a lower-case letter (``word2vec``), part of a
+    longer token (``claude-3-5-sonnet-20241022``, ``0.00004472``, a URL),
+    letters-then-digits names (``GMTED2010``) and compact dates
+    (``20241022``).
+
+    Each finding carries the column of the run, so the fixer edits that
+    occurrence and no other.
     """
+    raw: str = "\n".join(lines) + "\n"
+    text: str = visible_text(raw)
+    starts: list[int] = _line_starts(raw)
     out: list[Finding] = []
-    in_script: bool = False
-    in_tag: bool = False
-    in_style: bool = False
-    # A comment is not visible text either. One on a single line goes with the
-    # tags below; one over several lines has to be blanked first, keeping its
-    # line breaks so that the line numbers stay true.
-    lines = _split_lines(
-        RE_COMMENT.sub(lambda c: "\n" * c.group(0).count("\n"), "\n".join(lines) + "\n")
-    )
-    for n, raw in enumerate(lines, start=1):
-        low: str = raw.lower()
-        if "<script" in low:
-            in_script = True
-        if "<style" in low:
-            in_style = True
-        if in_script or in_style:
-            if "</script" in low:
-                in_script = False
-            if "</style" in low:
-                in_style = False
+    for tok in re.finditer(r"\S+", text):
+        word: str = tok.group(0)
+        if len(word) < 8:
             continue
-        # Strip every attribute value, not four of them: on a tag written
-        # over several lines, ``data-src-academic="…/surface3d.svg"`` sat on a
-        # line of its own and was read as visible text (sprezzature.ai's
-        # French gallery, 2026-11-16).
-        stripped: str = re.sub(r"""[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*')""", "", raw)
-        # A tag still open from an earlier line: everything up to its ``>``
-        # is markup, and the whole line is when it does not close here.
-        if in_tag:
-            close = stripped.find(">")
-            if close < 0:
-                continue
-            stripped = stripped[close + 1 :]
-            in_tag = False
-        # Strip HTML tags themselves; leave only visible text.
-        visible: str = re.sub(r"<[^>]+>", " ", stripped)
-        # A tag opened on this line and closed on a later one.
-        open_at = visible.rfind("<")
-        if open_at >= 0 and ">" not in visible[open_at:]:
-            visible = visible[:open_at]
-            in_tag = True
-        for m in RE_LONG_RUN.finditer(visible):
-            run: str = m.group(0)
-            # Miller's chunking advice targets codes / IDs / phone
-            # numbers, all of which contain at least one digit. Pure
-            # alphabetic runs are either ordinary English
-            # (collaborators, implementation, configuration) or
-            # technical jargon that does not benefit from 3–4-char
-            # chunking, so skip them.
-            if not any(c.isdigit() for c in run):
-                continue
-            # An acronym with a number welded on is a *name*, not a code to
-            # be read one group at a time: GMTED2010, LANDSAT8, SENTINEL2,
-            # ISO14001. Chunking it does not help anyone remember it, and
-            # the fixer below would rewrite it as ``G MTED 2010`` with two
-            # non-breaking spaces inside the word. That shipped to
-            # sprezzature.ai on two pages in two languages before anyone
-            # looked at the rendered page, which is exactly the failure this
-            # guard exists to prevent.
-            if RE_ACRONYM_NUMBER.fullmatch(run):
-                continue
-            out.append(
-                Finding(
-                    law="miller",
-                    severity="warning",
-                    path=path,
-                    line=n,
-                    message=(
-                        f"Long unbroken run '{run}' ({len(run)} chars). Chunk into groups of 3–4."
-                    ),
-                    snippet=_short(raw),
-                )
+        stripped: str = word.lstrip(_WORD_LEADING)
+        lead: int = len(word) - len(stripped)
+        run: str = stripped.rstrip(_WORD_TRAILING)
+        if not RE_LONG_RUN.fullmatch(run) or not RE_CODE_SHAPE.fullmatch(run):
+            continue
+        # An acronym with a number welded on is a *name*, not a code to be
+        # read one group at a time: GMTED2010, LANDSAT8, ISO14001. The fixer
+        # once shipped ``G MTED 2010`` to sprezzature.ai on two pages.
+        if RE_ACRONYM_NUMBER.fullmatch(run) or RE_COMPACT_DATE.fullmatch(run):
+            continue
+        at: int = tok.start() + lead
+        n: int = bisect.bisect_right(starts, at) - 1
+        out.append(
+            Finding(
+                law="miller",
+                severity="warning",
+                path=path,
+                line=n + 1,
+                message=(
+                    f"Long unbroken run '{run}' ({len(run)} chars). Chunk into groups of 3–4."
+                ),
+                snippet=_short(lines[n][max(0, at - starts[n] - 60) : at - starts[n] + 60]),
+                column=at - starts[n],
             )
+        )
     return out
 
 
@@ -816,10 +1027,11 @@ def check_jakob(walker: Walker, path: str) -> list[Finding]:
     Triggers when a ``<div>`` or ``<span>`` has ``onclick=``,
     ``role="button"``, or ``cursor-pointer`` in its class list and is
     **not** wrapping a real ``<button>`` / ``<a>`` / ``<input>`` /
-    ``<select>`` / ``<summary>`` child. A styled ``<div>`` / ``<span>``
+    ``<select>`` / ``<summary>`` at any depth. A styled ``<div>`` / ``<span>``
     inside a ``<label>`` that holds an ``<input>`` / ``<select>`` /
     ``<textarea>`` is left alone: the form control carries the semantics.
     """
+    children, last = walker.tree()
     out: list[Finding] = []
     for idx, elem in enumerate(walker.elements):
         if elem.tag not in {"div", "span"}:
@@ -830,13 +1042,14 @@ def check_jakob(walker: Walker, path: str) -> list[Finding]:
         has_cursor_ptr: bool = "cursor-pointer" in cls
         if not (has_onclick or has_role_button or has_cursor_ptr):
             continue
-        # Allow wrappers that contain a real interactive child.
-        has_real_child: bool = any(
-            child.tag in {"button", "a", "input", "select", "summary"}
-            for j, child in enumerate(walker.elements)
-            if child.parent == idx
-        )
-        if has_real_child:
+        # Allow wrappers that contain a real interactive control anywhere
+        # inside: an ``onclick`` on a list of real buttons is event
+        # delegation, not a fake button. Direct children only used to count,
+        # so ``<div onclick><ul><li><button>`` was reported.
+        if any(
+            walker.elements[j].tag in {"button", "a", "input", "select", "summary"}
+            for j in range(idx + 1, last[idx] + 1)
+        ):
             continue
         # Allow the visual skin of a real control: a styled <span>/<div> inside
         # a <label> that holds an <input>/<select>/<textarea> (the accessible
@@ -848,9 +1061,7 @@ def check_jakob(walker: Walker, path: str) -> list[Finding]:
             node = walker.elements[anc]
             if node.tag == "label":
                 in_labelled_control = any(
-                    c.tag in {"input", "select", "textarea"}
-                    for c in walker.elements
-                    if c.parent == anc
+                    walker.elements[c].tag in {"input", "select", "textarea"} for c in children[anc]
                 )
                 break
             anc = node.parent
@@ -1021,9 +1232,11 @@ def check_selective_attention(walker: Walker, path: str) -> list[Finding]:
     Selective Attention: colour alone is not a status channel.
 
     Flags a ``<span>`` whose only class signal is a Tailwind status
-    colour (``text-red-*``, ``text-green-*``, …) and whose visible
-    text is **not** one of the canonical status words.
+    colour (``text-red-*``, ``text-green-*``, …) and whose text, own or
+    nested, ``aria-label`` and ``title`` hold none of the canonical status
+    words, with no ``<svg>`` or ``<img>`` inside.
     """
+    _, last = walker.tree()
     out: list[Finding] = []
     for idx, elem in enumerate(walker.elements):
         if elem.tag != "span":
@@ -1032,18 +1245,21 @@ def check_selective_attention(walker: Walker, path: str) -> list[Finding]:
         flat: str = " ".join(cls)
         if not RE_TW_STATUS_COLOUR.search(flat):
             continue
+        # The span's own text, its descendants' text (a visually hidden
+        # ``<span class="sr-only">Error</span>`` inside the dot), and the
+        # ``aria-label`` / ``title`` the finding names as a second channel.
+        # Only the span's direct text used to count.
         text: str = "".join(elem.text_chunks).strip().lower()
+        said: str = " ".join(
+            [text, elem.attrs.get("aria-label", ""), elem.attrs.get("title", "")]
+            + ["".join(walker.elements[j].text_chunks) for j in range(idx + 1, last[idx] + 1)]
+        ).lower()
         # Whole words: as substrings, the "ok" of "Look" and "Booked" passed
         # for a status word.
-        if STATUS_WORDS.intersection(re.findall(r"[^\W\d_]+", text)):
+        if STATUS_WORDS.intersection(re.findall(r"[^\W\d_]+", said)):
             continue
-        # Has an icon child? Then there is a second channel.
-        has_icon: bool = any(
-            child.tag in {"svg", "img"}
-            for j, child in enumerate(walker.elements)
-            if child.parent == idx
-        )
-        if has_icon:
+        # Has an icon inside? Then there is a second channel.
+        if any(walker.elements[j].tag in {"svg", "img"} for j in range(idx + 1, last[idx] + 1)):
             continue
         out.append(
             Finding(
@@ -1051,7 +1267,10 @@ def check_selective_attention(walker: Walker, path: str) -> list[Finding]:
                 severity="warning",
                 path=path,
                 line=elem.line,
-                message=("Status colour without a second channel (icon, status word, aria-label)."),
+                message=(
+                    "Status colour without a second channel "
+                    "(icon, status word, aria-label or title)."
+                ),
                 snippet=_short(text),
             )
         )
@@ -1061,64 +1280,69 @@ def check_selective_attention(walker: Walker, path: str) -> list[Finding]:
 def _duration_context(raw: str, start: int, end: int) -> str:
     """The text that decides whether a number is a duration, not a clock time.
 
-    A fixed character window is the wrong unit when the number sits in an
-    attribute: a player's slider carries ``aria-valuetext="0:00"`` forty-odd
-    characters after the last thing that says it is a player, so a ±40 window
-    sees only the end of a label. The tag the match lives in is the right
-    unit, and it is cheap to find — scan left to the ``<`` with no ``>``
-    between, right to the closing ``>``.
-
-    For a number in ordinary page text there is no enclosing tag, and the
-    window around it is what there is.
+    The window around the number, widened leftwards to the start of the tag
+    just before it when that tag starts further away: a player writes
+    ``<span class="ra-time" data-ra-elapsed …>0:00`` and the word that says
+    "player" sits at the start of the tag. Bounded to 400 characters each way:
+    a search to the start of the line, once per time, took 145 seconds on a
+    line of 50 000 times.
     """
-    opening = raw.rfind("<", 0, start)
-    closing = raw.rfind(">", 0, start)
-    if opening != -1 and opening > closing:
-        tag_end = raw.find(">", end)
-        return raw[opening : tag_end + 1 if tag_end != -1 else len(raw)]
-    return raw[max(0, start - 40) : min(len(raw), end + 40)]
+    lo: int = max(0, start - 400)
+    opening: int = raw.rfind("<", lo, start)
+    left: int = min(max(0, start - 40), opening) if opening != -1 else max(0, start - 40)
+    return raw[left : min(len(raw), end + 40)]
 
 
 def check_tesler(path: str, lines: list[str]) -> list[Finding]:
     """
-    Tesler's Law: time strings should carry a timezone.
+    Tesler's Law: clock times a reader sees should carry a timezone.
 
-    For every ``HH:MM`` match, look at a ~40-char window on each side
-    for a timezone token (``UTC``, ``+02:00``, ``Europe/Paris``, …).
+    Reads what a person is shown (see :func:`visible_text`): the text, and
+    the ``title``, ``alt``, ``placeholder``, ``aria-label`` and
+    ``aria-valuetext`` values. A time in a script, a style, any other
+    attribute, a comment or a code block is no clock time shown to anybody. It read raw lines until 2026-12-10, and reported a JavaScript
+    ternary ``narrow?20:22`` and the ``1:22`` of a docket number in a URL.
 
-    Whether the number is a *duration* rather than a time of day is decided
-    on a different unit: the tag it sits in, falling back to the window when
-    it sits in page text. ``0:00`` beside ``data-ra-elapsed``, or inside a
-    slider carrying ``data-ra-scrub``, is a position in a recording and has no
-    timezone to state. This used to warn anyway, and the only remedy on offer was
-    ``--ignore tesler``, which drops the law on the clock times it exists for.
-    Three of those false positives were on markup this very suite generates.
+    For every ``H:MM`` match that can be a time of day (hours up to 24,
+    minutes and seconds up to 59: ``48:00`` is a position in a recording),
+    look at a ~40-char window on each side of the source line for a timezone
+    token (``UTC``, ``+02:00``, ``Europe/Paris``, …). A time in a duration
+    context (``data-ra-elapsed``, a range slider, ``<audio>``…) is skipped:
+    it has no timezone to state.
     """
+    raw: str = "\n".join(lines) + "\n"
+    text: str = visible_text(raw, attributes=True)
+    starts: list[int] = _line_starts(raw)
     out: list[Finding] = []
-    for n, raw in enumerate(lines, start=1):
-        for m in RE_TIME_STAMP.finditer(raw):
-            start: int = max(0, m.start() - 40)
-            end: int = min(len(raw), m.end() + 40)
-            # On the whole line, bounded, rather than on a slice: the offset
-            # alternatives look at the character before the sign, and a slice
-            # can start right on the "-4" of "px-4".
-            if RE_TZ_TOKEN.search(raw, start, end):
-                continue
-            if RE_DURATION_CONTEXT.search(_duration_context(raw, m.start(), m.end())):
-                continue
-            out.append(
-                Finding(
-                    law="tesler",
-                    severity="warning",
-                    path=path,
-                    line=n,
-                    message=(
-                        f"Time '{m.group(0)}' shown without a timezone "
-                        f"in a 40-char window. State the TZ explicitly."
-                    ),
-                    snippet=_short(raw),
-                )
+    for m in RE_TIME_STAMP.finditer(text):
+        if int(m.group(1)) > 24 or int(m.group(2)) > 59:
+            continue
+        if m.group(3) is not None and int(m.group(3)) > 59:
+            continue
+        n: int = bisect.bisect_right(starts, m.start()) - 1
+        line: str = lines[n]
+        a: int = m.start() - starts[n]
+        b: int = m.end() - starts[n]
+        # On the whole line, bounded, rather than on a slice: the offset
+        # alternatives look at the character before the sign, and a slice
+        # can start right on the "-4" of "px-4".
+        if RE_TZ_TOKEN.search(line, max(0, a - 40), min(len(line), b + 40)):
+            continue
+        if RE_DURATION_CONTEXT.search(_duration_context(line, a, b)):
+            continue
+        out.append(
+            Finding(
+                law="tesler",
+                severity="warning",
+                path=path,
+                line=n + 1,
+                message=(
+                    f"Time '{m.group(0)}' shown without a timezone "
+                    f"in a 40-char window. State the TZ explicitly."
+                ),
+                snippet=_short(line[max(0, a - 60) : b + 60]),
             )
+        )
     return out
 
 
@@ -1243,22 +1467,35 @@ def _fix_aesthetic_usability(lines: list[str], finding: Finding) -> bool:
 
 
 def _chunk_digits(run: str, size: int = 4) -> str:
-    """Insert a non-breaking space every ``size`` chars (right-aligned chunks)."""
+    """
+    Insert a non-breaking space every ``size`` characters.
+
+    Digits only: groups from the right, the way a long number is read
+    (``1 2345 6789``). With a letter: groups from the left, the way an IBAN
+    or a VAT number is printed (``FR34 8993 1345 6``). Grouping a VAT number
+    from the right gave ``F R348 9931 3456``, with its country code cut in
+    two.
+    """
     n: int = len(run)
-    # Right-align: e.g. a 13-char run with size=4 -> 1 / 4 / 4 / 4.
-    first: int = n % size
-    parts: list[str] = []
-    if first:
-        parts.append(run[:first])
+    first: int = n % size if run.isdigit() else 0
+    parts: list[str] = [run[:first]] if first else []
     for i in range(first, n, size):
         parts.append(run[i : i + size])
     return NBSP.join(parts)
 
 
 def _fix_miller(lines: list[str], finding: Finding) -> bool:
-    """Replace the long digit-bearing run with an NBSP-chunked version."""
+    """
+    Chunk the run the finding reports, where it reports it, and nowhere else.
+
+    The check gives the run's column in visible text, so the fixer edits that
+    occurrence: never the same run in an ``href`` before it, never a second
+    occurrence on the line. It declines when the text at that column is no
+    longer the run (another fixer moved it), and the next pass re-audits.
+    Idempotent: once chunked, the run is no longer one word.
+    """
     idx: int = finding.line - 1
-    if not (0 <= idx < len(lines)):
+    if not (0 <= idx < len(lines)) or finding.column < 0:
         return False
     # Extract the run from the finding message: ``Long unbroken run '<RUN>'``.
     m = re.search(r"'([A-Za-z0-9]+)'", finding.message)
@@ -1266,27 +1503,11 @@ def _fix_miller(lines: list[str], finding: Finding) -> bool:
         return False
     run: str = m.group(1)
     line: str = lines[idx]
-    # Only an occurrence the reader sees may be rewritten. The check reads the
-    # line with its tags and attribute values removed, but the same run often
-    # sits in the markup too, and earlier: ``<a href="/orders/AB12CD34EF">``
-    # before the visible ``AB12CD34EF``. A plain ``replace(run, ..., 1)``
-    # chunked the href first, with non-breaking spaces inside a URL, and the
-    # re-audit then chunked the text as well: the page looked repaired and its
-    # link was broken. Masked: every tag, and every quoted attribute value, so
-    # a tag whose attributes run onto this line from the one above is covered
-    # too. Masking too much only leaves a finding unfixed, which is reported.
-    masked: list[tuple[int, int]] = [
-        (t.start(), t.end())
-        for t in re.finditer(r"<[^>]*>?|[\w:-]+\s*=\s*(?:\"[^\"]*\"|'[^']*')", line)
-    ]
-    # A whole run, as the check found it, and not the tail of a longer token.
-    # Idempotent: once chunked, the run no longer appears on the line.
-    for hit in re.finditer(rf"(?<![A-Za-z0-9]){re.escape(run)}(?![A-Za-z0-9])", line):
-        if any(start <= hit.start() < end for start, end in masked):
-            continue
-        lines[idx] = line[: hit.start()] + _chunk_digits(run) + line[hit.end() :]
-        return True
-    return False
+    at: int = finding.column
+    if line[at : at + len(run)] != run:
+        return False
+    lines[idx] = line[:at] + _chunk_digits(run) + line[at + len(run) :]
+    return True
 
 
 #: An opening ``<div>`` or ``<span>`` tag, with its attribute text.
@@ -1301,8 +1522,20 @@ _RE_CLICKABLE_ATTR: re.Pattern[str] = re.compile(
 )
 
 #: A real control inside the element: :func:`check_jakob` does not flag it,
-#: so the fixer must not turn it into a button around a button.
-_RE_REAL_CONTROL: re.Pattern[str] = re.compile(r"<(?:button|a|input|select|summary)\b", re.I)
+#: so the fixer must not turn it into a button around a button. With it, the
+#: content a ``<button>`` may not hold: flow content (a ``<p>``, a ``<div>``,
+#: a list, a heading…) and other interactive content. A clickable card
+#: holding a paragraph is left for the maintainer.
+_RE_REAL_CONTROL: re.Pattern[str] = re.compile(
+    r"<(?:button|a|input|select|summary|textarea|label|iframe|details|embed|object"
+    r"|div|p|h[1-6]|ul|ol|li|dl|dt|dd|table|section|article|header|footer|nav"
+    r"|aside|main|form|fieldset|blockquote|pre|figure|figcaption|hr|address|menu"
+    r"|dialog|audio|video)\b",
+    re.I,
+)
+
+#: A ``type`` attribute already written on the element.
+_RE_TYPE_ATTR: re.Pattern[str] = re.compile(r"""(?<![\w-])type\s*=""", re.I)
 
 
 def _fix_jakob(lines: list[str], finding: Finding) -> bool:
@@ -1312,9 +1545,12 @@ def _fix_jakob(lines: list[str], finding: Finding) -> bool:
     Conservative: only the single-line case. The element rewritten is the
     first ``<div>`` / ``<span>`` on the line that is clickable the way the
     check means it (``onclick``, ``role="button"`` or ``cursor-pointer``),
-    holds no real control, and closes on the same line; its own closing tag
-    is found by counting nesting. Anything else is left for the maintainer,
-    and the re-audit keeps reporting it.
+    holds no real control and no content a ``<button>`` may not hold (a
+    ``<p>``, a ``<div>``, a list…), and closes on the same line; its own
+    closing tag is found by counting nesting. The ``<button>`` gets
+    ``type="button"`` unless a ``type`` is written: without one it would
+    submit the form around it. Anything else is left for the maintainer, and
+    the re-audit keeps reporting it.
 
     It used to rename the *first* ``<div>`` or ``<span>`` on the line and the
     first matching close tag, whichever element they were. On
@@ -1350,6 +1586,10 @@ def _fix_jakob(lines: list[str], finding: Finding) -> bool:
         # ``role="button"`` is what a <button> already is; keep every other
         # attribute (class, onclick, aria-*) as it was.
         attrs: str = re.sub(r"""\s+role\s*=\s*(["']?)button\1(?=[\s/>]|$)""", "", m.group(2))
+        # A <button> with no type submits the form it sits in: the <div> it
+        # replaces never did. ``type="button"`` keeps the click a click.
+        if not _RE_TYPE_ATTR.search(attrs):
+            attrs = ' type="button"' + attrs
         lines[idx] = (
             line[: m.start()]
             + f"<button{attrs}>"
