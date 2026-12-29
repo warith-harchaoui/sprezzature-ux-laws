@@ -796,15 +796,21 @@ def test_discover_picks_up_htm_inside_a_directory(tmp_path: Path) -> None:
 
 def test_the_click_command_answers_short_version() -> None:
     """``sprezzature-ux-laws -V`` prints the version, like the other two commands."""
+    from importlib.metadata import version
+
     from click.testing import CliRunner
 
-    import sprezzature_ux_laws
     from sprezzature_ux_laws.cli import main
 
+    # click reads the installed metadata. The local CI tests a worktree whose
+    # editable install may be the main checkout's, an older version, so the
+    # reference is that metadata; test_release_consistency ties __version__
+    # to pyproject.toml.
+    installed = version("sprezzature-ux-laws")
     for flag in ("-V", "--version"):
         result = CliRunner().invoke(main, [flag])
         assert result.exit_code == 0, result.output
-        assert sprezzature_ux_laws.__version__ in result.output
+        assert installed in result.output
 
 
 # ── --fix edits the element the finding is about ───────────────────────────
