@@ -49,6 +49,8 @@ MEASURED: dict[str, tuple[str, ...]] = {
     'fastapi': ('3.10', '3.11', '3.12', '3.13', '3.14', '3.15'),
     'fastapi-mcp': ('3.10', '3.11', '3.12', '3.13', '3.14', '3.15'),
     'mcp': ('3.10', '3.11', '3.12', '3.13', '3.14', '3.15'),
+    # Measured on 2026-12-29: os-helper 4.4.0 declares >=3.10, no ceiling.
+    'os-helper': ('3.10', '3.11', '3.12', '3.13', '3.14', '3.15'),
     'uvicorn': ('3.10', '3.11', '3.12', '3.13', '3.14', '3.15'),
 }
 
@@ -81,8 +83,8 @@ def test_the_promise_is_not_wider_than_the_graph(version: str) -> None:
     assert not broken, (
         f"requires-python = {promise(MANIFEST)!r} claims Python {version}, and "
         f"these cannot be installed there: {', '.join(broken)}.\n"
-        "  Either narrow the promise, or raise the dependency to one that "
-        "reaches further — the promise is what a reader acts on."
+        "  Raise the dependency to one that reaches further: the promise "
+        "stays >=3.10 with no ceiling (floors only, rule of 2026-12-29)."
     )
 
 

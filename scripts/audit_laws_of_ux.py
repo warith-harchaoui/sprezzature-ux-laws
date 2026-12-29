@@ -1999,7 +1999,7 @@ def format_json(findings: list[Finding]) -> str:
 def _report(findings: list[Finding], json_: bool) -> None:
     """Print the findings: one envelope under ``--json``, the text report otherwise."""
     if json_:
-        from sprezzature_ux_laws._envelope import emit
+        from os_helper.envelope import emit
 
         emit(findings_as_dicts(findings))
     else:

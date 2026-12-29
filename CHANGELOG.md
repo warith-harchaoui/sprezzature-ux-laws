@@ -22,6 +22,11 @@ bumps the version to 1.7.0.
   are unchanged.
 - **Ctrl-C exits 130**; any other exception keeps its traceback.
 
+### Changed
+
+- **The JSON envelope comes from os-helper.** `sprezzature_ux_laws/_envelope.py`, one of the copies each brick kept, is gone. Commands now import `os_helper.envelope` (os-helper 4.4.0, a new base dependency) and print byte-identical output. A test imports them in a fresh interpreter and finds neither requests nor yaml loaded.
+- **Dependencies declare floors only.** `mypy>=1.11,<3` becomes `mypy>=1.11` in `requirements-dev.txt` and in the `dev` extra. One ceiling stays, measured on 2026-12-29: `mcp<2.0`. fastapi-mcp 0.4.0 crashes on mcp 2.4.1 (`Server.__init__() takes 2 positional arguments but 3 were given`), while mcp 2.4 pulls cryptography 51, which has no wheel for macOS x86_64. A test fails on any other `<` in a dependency.
+
 ### Fixed
 
 - **The linear-time test measures the code, not the machine.** It held each hostile input under 10 s of wall time, and a busy machine failed it on three cases that were linear. It now doubles each input and checks that the CPU time does not quadruple. A quadratic stand-in fails it (0.14 s, then 0.62 s).

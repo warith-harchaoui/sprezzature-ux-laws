@@ -28,6 +28,11 @@ dependencies = [
     # line, so an optional click would mean an install whose own command does
     # not run. `sprezzature-ux-laws-audit` still needs nothing beyond it.
     "click>=8.0",
+    # The JSON envelope {ok, data, error} of the lot-7 command-line contract,
+    # shared by the whole suite since 4.4.0 instead of one copy per brick.
+    # `import os_helper.envelope` is lazy: it loads click and the standard
+    # library, never requests or yaml.
+    "os-helper>=4.4.0",
 
     # ------------------------------------------------- une seule installation
     # Folded in from the extras on 2026-11-01. The base was 1
@@ -42,15 +47,19 @@ dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",
     "fastapi-mcp>=0.3",
+    # The one upper bound left in the suite, measured on 2026-12-29:
+    # fastapi-mcp 0.4.0 (the latest) crashes on mcp 2.4.1 with
+    # "Server.__init__() takes 2 positional arguments but 3 were given".
+    # mcp 2.4 also pulls cryptography 51, which has no wheel for macOS x86_64
+    # and fails to build there. Every other dependency carries a floor only.
     "mcp<2.0",
 ]
 
 [project.optional-dependencies]
-# The same toolchain as requirements-dev.txt, which the CI installs and which
-# explains both bounds: mypy is held below 3, and httpx2 is what starlette's
-# TestClient needs from 1.9 on. The extra had neither, so `.[dev]` could
-# resolve a mypy a major apart or a TestClient that does not import.
-dev = ["pytest>=8.0", "ruff", "mypy>=1.11,<3", "httpx2>=2.0.0"]
+# The same toolchain as requirements-dev.txt, which the CI installs: a mypy
+# floor, and httpx2, which starlette's TestClient needs from 1.9 on. Floors
+# only, no ceiling (the suite's rule since 2026-12-29).
+dev = ["pytest>=8.0", "ruff", "mypy>=1.11", "httpx2>=2.0.0"]
 [project.scripts]
 sprezzature-ux-laws-skill = "sprezzature_ux_laws._skill:main"
 # The auditor is this package's reason to exist and it had no console script:
