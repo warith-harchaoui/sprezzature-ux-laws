@@ -699,7 +699,7 @@ def test_an_unknown_slug_in_ignore_is_refused_like_one_in_only(
     only_err = capsys.readouterr().err
     assert main(["--ignore", "bogus", str(page)]) == 2
     ignore_err = capsys.readouterr().err
-    assert ignore_err == only_err == "audit_laws_of_ux: unknown law(s): bogus\n"
+    assert ignore_err == only_err == "Error: ValueError: unknown law(s): bogus\n"
 
 
 def test_the_click_command_refuses_an_unknown_ignore_too(tmp_path: Path) -> None:

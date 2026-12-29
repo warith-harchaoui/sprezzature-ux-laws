@@ -143,7 +143,7 @@ page.html` runs that handler too, provided click can be imported.
 
 | Flag | Effect |
 |---|---|
-| `--json` | Print a JSON (JavaScript Object Notation, a text format in which programs store data as named fields, such as "title": "Home") array, one object per finding (`law`, `severity`, `path`, `line`, `message`, `snippet`), instead of the text report. |
+| `--json` | Print one JSON (JavaScript Object Notation, a text format in which programs store data as named fields, such as "title": "Home") envelope instead of the text report: `{"ok": true, "data": [...], "error": null}`, whose `data` holds one object per finding (`law`, `severity`, `path`, `line`, `message`, `snippet`). `ok` says the audit ran; an audit that cannot run prints `"ok": false` with its `error`. |
 | `--strict` | Any finding fails the run, whatever its severity. |
 | `--only LAWS` | Comma-separated slugs to run. Default: all eight. |
 | `--ignore LAWS` | Comma-separated slugs to skip. |

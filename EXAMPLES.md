@@ -170,7 +170,7 @@ a preview, not a verdict.
 sprezzature-ux-laws-audit --only bogus public/index.html
 ```
 
-Prints `audit_laws_of_ux: unknown law(s): bogus` on stderr and exits `2`.
+Prints `Error: ValueError: unknown law(s): bogus` on stderr and exits `2`.
 
 ## Pre-commit hook
 

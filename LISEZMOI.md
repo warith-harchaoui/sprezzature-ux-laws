@@ -158,7 +158,7 @@ appelle ce même gestionnaire, pourvu que click soit importable.
 
 | Drapeau | Effet |
 |---|---|
-| `--json` | Écrit un tableau JSON (JavaScript Object Notation, un format texte dans lequel les programmes rangent des données en champs nommés, comme « titre : Accueil »), un objet par constat (`law`, `severity`, `path`, `line`, `message`, `snippet`), au lieu du rapport texte. |
+| `--json` | Écrit une seule enveloppe JSON (JavaScript Object Notation, un format texte dans lequel les programmes rangent des données en champs nommés, comme « titre : Accueil ») au lieu du rapport texte : `{"ok": true, "data": [...], "error": null}`, dont le champ `data` porte un objet par constat (`law`, `severity`, `path`, `line`, `message`, `snippet`). `ok` dit que l'audit a tourné ; un audit qui ne peut pas tourner écrit `"ok": false` avec son `error`. |
 | `--strict` | Tout constat fait échouer l'exécution, quelle que soit sa sévérité. |
 | `--only LOIS` | Identifiants à exécuter, séparés par des virgules. Par défaut : les huit. |
 | `--ignore LOIS` | Identifiants à écarter, séparés par des virgules. |

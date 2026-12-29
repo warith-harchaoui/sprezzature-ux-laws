@@ -2,7 +2,25 @@
 
 All notable changes to sprezzature-ux-laws are documented here.
 
-## [Unreleased]
+## [1.7.0] — unreleased
+
+### Changed (breaking)
+
+The command lines follow the suite's CLI contract (lot 7, 2026-12-28), which
+bumps the version to 1.7.0.
+
+- **`--json` prints one envelope** on `sprezzature-ux-laws` and
+  `sprezzature-ux-laws-audit`, shaped `{"ok": true, "data": [<finding>, ...],
+  "error": null}`. The bare array of 1.6 now sits under `data`. `ok` says
+  the audit ran; its findings stay in `data`. A target with no HTML file
+  prints an empty `data` under `--json`.
+- **An audit that cannot run** (an unknown law, a missing path, a file that
+  cannot be read) exits 2 with one `Error: <type>: <message>` line on
+  stderr, plus a failed envelope under `--json`. The unknown-law line read
+  `audit_laws_of_ux: unknown law(s): ...`. It now reads
+  `Error: ValueError: unknown law(s): ...`. Exit 0 (clean) and 1 (findings)
+  are unchanged.
+- **Ctrl-C exits 130**; any other exception keeps its traceback.
 
 ### Fixed
 

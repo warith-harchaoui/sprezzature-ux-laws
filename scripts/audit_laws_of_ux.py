@@ -1973,9 +1973,9 @@ def format_text(findings: list[Finding]) -> str:
     return "\n".join(rows) + "\n"
 
 
-def format_json(findings: list[Finding]) -> str:
-    """Render findings as a JSON array: one object per finding."""
-    payload: list[dict[str, str | int]] = [
+def findings_as_dicts(findings: list[Finding]) -> list[dict[str, str | int]]:
+    """The findings as plain objects, the ``data`` of the ``--json`` envelope."""
+    return [
         {
             "law": f.law,
             "severity": f.severity,
@@ -1986,7 +1986,24 @@ def format_json(findings: list[Finding]) -> str:
         }
         for f in findings
     ]
-    return json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
+
+
+def format_json(findings: list[Finding]) -> str:
+    """Render findings as a bare JSON array: one object per finding.
+
+    The command line prints them inside the envelope instead (``--json``).
+    """
+    return json.dumps(findings_as_dicts(findings), indent=2, ensure_ascii=False) + "\n"
+
+
+def _report(findings: list[Finding], json_: bool) -> None:
+    """Print the findings: one envelope under ``--json``, the text report otherwise."""
+    if json_:
+        from sprezzature_ux_laws._envelope import emit
+
+        emit(findings_as_dicts(findings))
+    else:
+        sys.stdout.write(format_text(findings))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -2003,7 +2020,9 @@ def main(argv: list[str] | None = None) -> int:
     int
         ``0`` when no findings of severity ``error`` (or any severity in
         ``--strict``). ``1`` otherwise. ``2`` on a usage error, raised as
-        ``SystemExit(2)`` by the parser as argparse used to.
+        ``SystemExit(2)`` by the parser as argparse used to. ``2`` also when
+        the audit cannot run (an unknown law, a missing target): one
+        ``Error:`` line on stderr, plus a failed envelope under ``--json``.
     """
     import click
     from _click import run_command, sprezzature_command
@@ -2093,7 +2112,9 @@ def main(argv: list[str] | None = None) -> int:
             dry_run=dry_run,
         )
 
-    return run_command(command, argv)
+    from sprezzature_ux_laws._contract import guard, wants_json
+
+    return guard(lambda: run_command(command, argv), as_json=wants_json(argv), failure_exit=2)
 
 
 def _run(
@@ -2117,26 +2138,22 @@ def _run(
     # looked as if the flag had worked.
     unknown: set[str] = (requested | ignored) - set(LAW_REGISTRY)
     if unknown:
-        print(
-            f"audit_laws_of_ux: unknown law(s): {','.join(sorted(unknown))}",
-            file=sys.stderr,
-        )
-        return 2
+        raise ValueError(f"unknown law(s): {','.join(sorted(unknown))}")
 
     # A path that does not exist is a usage error, as it is on the click
     # command (click.Path(exists=True)): skipping it with a warning and
     # exiting 0 let a typo in a CI target turn the gate green.
     missing: list[Path] = [t for t in targets if not t.exists()]
     if missing:
-        print(
-            "audit_laws_of_ux: no such file or directory: " + ", ".join(str(m) for m in missing),
-            file=sys.stderr,
+        raise FileNotFoundError(
+            "no such file or directory: " + ", ".join(str(m) for m in missing)
         )
-        return 2
 
     files: list[Path] = discover(targets)
     if not files:
         print("audit_laws_of_ux: no HTML files found.", file=sys.stderr)
+        if json_:
+            _report([], json_)
         return 0
 
     # ── Fix mode ───────────────────────────────────────────────────────
@@ -2159,8 +2176,7 @@ def _run(
             )
         # After the fix pass, emit the remaining findings on stdout in
         # the requested format so a CI pipeline can still gate on them.
-        out: str = format_json(total_remaining) if json_ else format_text(total_remaining)
-        sys.stdout.write(out)
+        _report(total_remaining, json_)
         # Dry-run is a preview, not a verdict: always exit 0 so the
         # user can pipe it without failing their pre-commit hook.
         # Live --fix follows the same exit-code policy as audit mode.
@@ -2175,8 +2191,7 @@ def _run(
     for p in files:
         findings.extend(audit_file(p, laws))
 
-    out = format_json(findings) if json_ else format_text(findings)
-    sys.stdout.write(out)
+    _report(findings, json_)
 
     if not findings:
         return 0
