@@ -2032,8 +2032,9 @@ def main(argv: list[str] | None = None) -> int:
         ``0`` when no findings of severity ``error`` (or any severity in
         ``--strict``). ``1`` otherwise. ``2`` on a usage error, raised as
         ``SystemExit(2)`` by the parser as argparse used to. ``2`` also when
-        the audit cannot run (an unknown law, a missing target): one
-        ``Error:`` line on stderr, plus a failed envelope under ``--json``.
+        the audit cannot run (an unknown law, a missing target, no HTML file
+        among the targets): one ``Error:`` line on stderr, plus a failed
+        envelope under ``--json``.
     """
     import click
     from _click import run_command, sprezzature_command
@@ -2160,12 +2161,11 @@ def _run(
             "no such file or directory: " + ", ".join(str(m) for m in missing)
         )
 
+    # An audit that read no page cannot pass: exiting 0 here let a CI gate
+    # pointed at the wrong folder, or at a .txt file, stay green.
     files: list[Path] = discover(targets)
     if not files:
-        print("audit_laws_of_ux: no HTML files found.", file=sys.stderr)
-        if json_:
-            _report([], json_)
-        return 0
+        raise FileNotFoundError("no HTML file found in: " + ", ".join(str(t) for t in targets))
 
     # ── Fix mode ───────────────────────────────────────────────────────
     # ``--dry-run`` alone implies ``--fix`` (preview only). Plain
