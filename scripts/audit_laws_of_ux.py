@@ -1713,7 +1713,18 @@ def fix_file(
     # ``\n`` on the way in, so the line endings were gone before any fixer
     # ran, and the rewrite below turned every CRLF file into an LF one.
     laws = set(LAW_REGISTRY) if laws is None else laws
-    original: str = path.read_bytes().decode("utf-8", errors="replace")
+    # Strict here, unlike the audit: decoding with ``errors="replace"`` and
+    # writing back turned every byte that is not UTF-8 into U+FFFD on disk.
+    # Such a file is audited, never rewritten.
+    try:
+        original: str = path.read_bytes().decode("utf-8")
+    except UnicodeDecodeError as exc:
+        print(
+            f"warning: {path} is not valid UTF-8 ({exc.reason} at byte {exc.start}); "
+            "not fixed, audited only",
+            file=sys.stderr,
+        )
+        return 0, 0, audit_file(path, laws)
     newline: str = "\r\n" if "\r\n" in original else "\n"
     # The checks see what ``audit_file`` sees: universal newlines.
     raw: str = original.replace("\r\n", "\n")
