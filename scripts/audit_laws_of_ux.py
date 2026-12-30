@@ -1709,10 +1709,10 @@ def fix_file(
         attribute for :func:`_insert_class_tokens` to extend); and the
         residual findings observed after the final write.
     """
+    laws = set(LAW_REGISTRY) if laws is None else laws
     # Read the bytes, not the text: ``read_text`` translates ``\r\n`` to
     # ``\n`` on the way in, so the line endings were gone before any fixer
     # ran, and the rewrite below turned every CRLF file into an LF one.
-    laws = set(LAW_REGISTRY) if laws is None else laws
     # Strict here, unlike the audit: decoding with ``errors="replace"`` and
     # writing back turned every byte that is not UTF-8 into U+FFFD on disk.
     # Such a file is audited, never rewritten.
@@ -1725,7 +1725,6 @@ def fix_file(
             file=sys.stderr,
         )
         return 0, 0, audit_file(path, laws)
-    newline: str = "\r\n" if "\r\n" in original else "\n"
     # The checks see what ``audit_file`` sees: universal newlines.
     raw: str = original.replace("\r\n", "\n")
     bare_lines: list[str] = _split_lines(raw)
@@ -1757,8 +1756,44 @@ def fix_file(
     final, applied, skipped, remaining = fix_html(raw, laws, label)
     # Write only when a fixer changed something, in the file's own line endings.
     if final != raw:
-        path.write_bytes(final.replace("\n", newline).encode("utf-8"))
+        path.write_bytes(_restore_line_endings(final, original).encode("utf-8"))
     return applied, skipped, remaining
+
+
+def _restore_line_endings(fixed: str, original: str) -> str:
+    """
+    Give each line of ``fixed`` the ending its line had in ``original``.
+
+    One ending for the whole file, CRLF as soon as one CRLF appeared, turned
+    every LF line of a mixed file into CRLF. The fixers rewrite lines in
+    place, so line ``i`` of the result is line ``i`` of the source; when the
+    counts differ, the ending most of the source uses stands for all.
+
+    Parameters
+    ----------
+    fixed : str
+        Repaired text with ``\\n`` line endings.
+    original : str
+        The file's text as read, with its own endings.
+
+    Returns
+    -------
+    str
+        ``fixed`` with the endings of ``original``.
+
+    Examples
+    --------
+    >>> _restore_line_endings("a\\nB\\nc\\n", "a\\nb\\r\\nc\\n")
+    'a\\nB\\r\\nc\\n'
+    """
+    endings: list[str] = [
+        "\r\n" if line.endswith("\r") else "\n" for line in original.split("\n")[:-1]
+    ]
+    pieces: list[str] = fixed.split("\n")
+    if len(pieces) - 1 != len(endings):
+        crlf: int = endings.count("\r\n")
+        return fixed.replace("\n", "\r\n" if crlf > len(endings) - crlf else "\n")
+    return "".join(p + e for p, e in zip(pieces, endings)) + pieces[-1]
 
 
 def fix_html(
