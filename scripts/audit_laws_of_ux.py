@@ -214,10 +214,6 @@ _VOID_TAGS: frozenset[str] = frozenset(
     }
 )
 
-#: An HTML comment, possibly over several lines. Kept for callers; the checks
-#: now read visible text through :func:`visible_text`.
-RE_COMMENT: re.Pattern[str] = re.compile(r"<!--.*?-->", re.S)
-
 #: Letters then digits and nothing after: the shape of a named standard or
 #: dataset (``GMTED2010``, ``LANDSAT8``, ``ISO14001``) rather than of an
 #: order number. Miller's chunking is skipped on these; see ``check_miller``.
@@ -570,11 +566,6 @@ def _ancestors(walker: Walker, idx: int) -> Iterable[Element]:
         cur = walker.elements[cur].parent
 
 
-def _has_ancestor(walker: Walker, idx: int, tag: str) -> bool:
-    """Return ``True`` iff one of ``idx``'s ancestors has tag ``tag``."""
-    return any(a.tag == tag for a in _ancestors(walker, idx))
-
-
 def _short(snippet: str, max_chars: int = 120) -> str:
     """Collapse whitespace and truncate a snippet for log lines.
 
@@ -583,11 +574,6 @@ def _short(snippet: str, max_chars: int = 120) -> str:
     """
     flat: str = " ".join(snippet[: max_chars * 8].split())
     return flat if len(flat) <= max_chars else flat[: max_chars - 1] + "…"
-
-
-def _file_lines(path: Path) -> list[str]:
-    """Read the file and return one entry per line (no trailing newline)."""
-    return path.read_text(encoding="utf-8", errors="replace").splitlines()
 
 
 def _split_lines(text: str) -> list[str]:
@@ -774,30 +760,6 @@ def visible_text(raw: str, *, attributes: bool = False) -> str:
 
 
 # ── The law checks ─────────────────────────────────────────────────────────
-
-
-def _ancestor_indices(walker: Walker, idx: int) -> list[int]:
-    """
-    Return the index list of ancestors of ``idx``, nearest first.
-
-    Parameters
-    ----------
-    walker : Walker
-        Walker the indices belong to.
-    idx : int
-        Index of the starting element.
-
-    Returns
-    -------
-    list of int
-        Ancestor indices in walk order, root excluded.
-    """
-    chain: list[int] = []
-    cur: int = walker.elements[idx].parent
-    while cur != -1:
-        chain.append(cur)
-        cur = walker.elements[cur].parent
-    return chain
 
 
 def _own_visibility(elem: Element) -> tuple[bool, bool, bool]:
@@ -2206,13 +2168,9 @@ def _run(
     # ``--dry-run`` alone implies ``--fix`` (preview only). Plain
     # invocation (neither flag) falls through to the auditor below.
     if fix or dry_run:
-        total_applied: int = 0
-        total_skipped: int = 0
         total_remaining: list[Finding] = []
         for p in files:
             applied, skipped, remaining = fix_file(p, laws, dry_run=dry_run)
-            total_applied += applied
-            total_skipped += skipped
             total_remaining.extend(remaining)
             verb: str = "would apply" if dry_run else "applied"
             print(
