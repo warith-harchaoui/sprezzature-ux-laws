@@ -37,4 +37,6 @@ Not this one when: the defect is mechanical accessibility (sprezzature-accessibi
 - `gaze cueing`
 - `does anyone see my call to action`
 - `où regarde l'utilisateur`
+- `is the main button seen`
+- `primary action`
 
