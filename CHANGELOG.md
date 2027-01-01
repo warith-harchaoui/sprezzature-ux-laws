@@ -14,6 +14,13 @@ All notable changes to sprezzature-ux-laws are documented here.
   participant at Spearman 0.512. It runs as ONNX under onnxruntime on CPU;
   onnxruntime is required up to Python 3.14, where its wheels stop, so the package
   still installs on 3.15 and only this reading says it cannot run there.
+- `sprezzature-ux-laws-main-action` reads the main action of a screen (a page, a
+  generated component, a local GUI): it captures the first screen at four device
+  sizes through headless Chrome, recognises the main action (`data-primary`, then a
+  submit button, then a `primary` or `cta` class) and warns when the gaze misses it
+  (`UXA201`), when it draws less than its size (`UXA202`) or when another action draws
+  more (`UXA203`). New dependency: `websocket-client`. The capture is shared with
+  sprezzature-publish through `sync_helpers.py`.
 
 ### Changed (breaking)
 

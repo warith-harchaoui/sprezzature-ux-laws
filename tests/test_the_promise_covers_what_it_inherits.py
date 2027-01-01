@@ -60,6 +60,8 @@ MEASURED: dict[str, tuple[str, ...]] = {
     # Measured on 2027-01-01: wheels to cp315 plus an sdist.
     'numpy': ('3.10', '3.11', '3.12', '3.13', '3.14', '3.15'),
     'Pillow': ('3.10', '3.11', '3.12', '3.13', '3.14', '3.15'),
+    # Measured on 2027-01-01: pure-Python wheels, 1.9.2 declares >=3.10.
+    'websocket-client': ('3.10', '3.11', '3.12', '3.13', '3.14', '3.15'),
 }
 
 

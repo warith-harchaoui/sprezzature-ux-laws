@@ -215,6 +215,23 @@ The model file (ONNX, about 90 MB) runs with onnxruntime on CPU under macOS, Win
 Linux. `--model`, then `SPREZZATURE_ATTENTION_MODEL`, then
 `~/.cache/sprezzature-ux-laws/attention_dinov2s_3s_v1.onnx` say where it is.
 
+### The main action of a screen: `sprezzature-ux-laws-main-action`
+
+```bash
+sprezzature-ux-laws-main-action http://127.0.0.1:8080/ settings.html
+```
+
+A screen has one main action, the one the person came to do, such as sending the form,
+saving the settings or starting the run. This command captures the first screen of each
+page at phone, tablet, laptop and desktop sizes through headless Chrome. It takes as the
+main action an element marked `data-primary`. Without one it falls back on a submit
+button, or on a button whose class names it `primary` or `cta`. The model says whether
+the gaze reaches it in the first six fixations (`UXA201`) and whether it draws at least
+what its size would give it (`UXA202`). Material Design keeps one filled button per
+screen for the reason `UXA203` checks: when another action draws more attention than the
+main one, the person stops to choose. `UXA204` says that no main action shows on the
+first screen at that size. Each capture gets its heat overlay in `--out`.
+
 ## From Python
 
 ```python

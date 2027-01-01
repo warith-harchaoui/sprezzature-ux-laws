@@ -235,6 +235,25 @@ Le fichier du modèle (ONNX, environ 90 Mo) tourne avec onnxruntime sur processe
 macOS, Windows et Linux. `--model`, puis `SPREZZATURE_ATTENTION_MODEL`, puis
 `~/.cache/sprezzature-ux-laws/attention_dinov2s_3s_v1.onnx` disent où il se trouve.
 
+### L'action principale d'un écran : `sprezzature-ux-laws-main-action`
+
+```bash
+sprezzature-ux-laws-main-action http://127.0.0.1:8080/ reglages.html
+```
+
+Un écran a une action principale, celle pour laquelle la personne est venue, comme
+envoyer le formulaire, enregistrer les réglages ou lancer le calcul. Cette commande
+capture le premier écran de chaque page aux tailles d'un téléphone, d'une tablette, d'un
+portable et d'un écran de bureau, par Chrome sans fenêtre. Elle prend pour action
+principale l'élément marqué `data-primary`. À défaut, elle se rabat sur le bouton
+d'envoi, ou sur un bouton dont la classe le dit `primary` ou `cta`. Le modèle dit si le
+regard l'atteint dans les six premières fixations (`UXA201`) et si elle reçoit au moins
+ce que sa surface lui donnerait (`UXA202`). Material Design garde un seul bouton plein
+par écran pour la raison que vérifie `UXA203` : quand une autre action attire plus que
+la principale, la personne s'arrête pour choisir. `UXA204` signale qu'aucune action
+principale ne paraît sur le premier écran à cette taille. Chaque capture reçoit sa carte
+de chaleur dans `--out`.
+
 ## Depuis Python
 
 ```python

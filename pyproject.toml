@@ -61,6 +61,9 @@ dependencies = [
     "numpy>=1.24",
     "Pillow>=10.0.0",
     "onnxruntime>=1.17; python_version < '3.15'",
+    # The main-action reading (scripts/main_action.py) captures a screen
+    # through the Chrome DevTools protocol, which speaks over a websocket.
+    "websocket-client>=1.6",
 ]
 
 [project.optional-dependencies]
@@ -84,6 +87,7 @@ sprezzature-ux-laws = "sprezzature_ux_laws.cli:main"
 # Predicted attention on a rendered screen: where the eye goes, in what order,
 # how much each named element gets (scripts/attention.py).
 sprezzature-ux-laws-attention = "sprezzature_ux_laws_scripts.attention:main"
+sprezzature-ux-laws-main-action = "sprezzature_ux_laws_scripts.main_action:main"
 sprezzature-ux-laws-mcp = "sprezzature_ux_laws.mcp:main"
 
 [project.urls]

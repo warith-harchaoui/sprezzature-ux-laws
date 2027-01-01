@@ -20,36 +20,8 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 
-onnx = pytest.importorskip("onnx")
-from onnx import TensorProto, helper  # noqa: E402
+pytest.importorskip("onnx")
 from sprezzature_ux_laws_scripts import attention as att  # noqa: E402
-
-
-@pytest.fixture
-def model(tmp_path: Path) -> Path:
-    """An ONNX graph whose attention is the image's brightness, sharpened."""
-    nodes = [
-        helper.make_node("ReduceMean", ["image", "axes"], ["grey"], keepdims=1),
-        helper.make_node("Resize", ["grey", "", "", "sizes"], ["small"], mode="linear"),
-        helper.make_node("Mul", ["small", "gain"], ["logits"]),
-    ]
-    inits = [
-        helper.make_tensor("axes", TensorProto.INT64, [1], [1]),
-        helper.make_tensor("sizes", TensorProto.INT64, [4], [1, 1, att.OUT, att.OUT]),
-        helper.make_tensor("gain", TensorProto.FLOAT, [], [6.0]),
-    ]
-    graph = helper.make_graph(
-        nodes,
-        "brightness",
-        [helper.make_tensor_value_info("image", TensorProto.FLOAT, [1, 3, att.SIDE, att.SIDE])],
-        [helper.make_tensor_value_info("logits", TensorProto.FLOAT, [1, 1, att.OUT, att.OUT])],
-        inits,
-    )
-    m = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 18)])
-    m.ir_version = 9
-    path = tmp_path / "tiny.onnx"
-    onnx.save(m, path)
-    return path
 
 
 def screen(tmp_path: Path, size=(800, 400), bright=(600, 50, 760, 130)) -> Path:
