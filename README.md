@@ -185,6 +185,36 @@ unfixable and stays among the remaining findings.
 `--fix` writes the page only when a fixer changed something, and keeps its line endings
 (a file ending its lines in carriage return + line feed, CRLF, as Windows Notepad writes them, stays CRLF). It rewrites the page, so diff the result before committing it.
 
+## Where the eye goes: `sprezzature-ux-laws-attention`
+
+The other measures read markup. This one reads pixels, from a capture of a page, a
+figure, a map, a screen or a video frame. A model predicts where the eye lands in the first seconds
+of free viewing, then reads three numbers for each element you name (the call to action
+of a page, the message of a figure, the main action of a screen):
+
+- `share`, the part of the predicted attention inside its box;
+- `lift`, that share over the box's part of the image (1 means "as much as its size");
+- `order`, the rank at which the predicted gaze first reaches it.
+
+```bash
+sprezzature-ux-laws-attention capture.png --boxes boxes.json --target "Book a call" --out heat.png
+```
+
+`boxes.json` lists `{"text", "x", "y", "w", "h"}` in image pixels. `--out` writes the heat
+over the image with the first six fixations numbered; `--json` prints one envelope.
+
+The model is a frozen DINOv2 ViT-S/14 with a light decoder, trained on UEyes (JIANG et
+al., CHI 2023, CC BY 4.0): 1,980 screens seen by 62 people. On its 108 test screens its
+map correlates at 0.718 with the measured three-second maps, against 0.451 for one mean map
+that never looks at the image. The order is winner-take-all with inhibition of return
+(ITTI and KOCH, 1998), fitted on the same data: its first-visit ranks agree with each
+participant (Spearman 0.512) a little better than the other participants' consensus
+(0.477). It predicts attention, not clicks: no published study ties one to the other.
+
+The model file (ONNX, about 90 MB) runs with onnxruntime on CPU under macOS, Windows and
+Linux. `--model`, then `SPREZZATURE_ATTENTION_MODEL`, then
+`~/.cache/sprezzature-ux-laws/attention_dinov2s_3s_v1.onnx` say where it is.
+
 ## From Python
 
 ```python

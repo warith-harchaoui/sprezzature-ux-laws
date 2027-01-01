@@ -29,4 +29,12 @@ Not this one when: the defect is mechanical accessibility (sprezzature-accessibi
 - `Doherty threshold`
 - `reduce clutter`
 - `this page is overwhelming`
+- `where will users look`
+- `attention heatmap`
+- `predicted eye tracking`
+- `saliency map`
+- `scanpath`
+- `gaze cueing`
+- `does anyone see my call to action`
+- `où regarde l'utilisateur`
 

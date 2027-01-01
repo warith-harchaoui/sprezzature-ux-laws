@@ -4,6 +4,17 @@ All notable changes to sprezzature-ux-laws are documented here.
 
 ## [1.7.0] — unreleased
 
+### Added
+
+- `sprezzature-ux-laws-attention` reads a rendered screen: where the eye lands in
+  the first seconds, in what order, and the share, lift and first-visit rank of
+  each element a caller names. The model (frozen DINOv2 ViT-S/14 plus a decoder,
+  trained on UEyes, CC BY 4.0) reaches a correlation of 0.718 with the measured
+  three-second maps on the 108 UEyes test screens; the gaze order agrees with each
+  participant at Spearman 0.512. It runs as ONNX under onnxruntime on CPU;
+  onnxruntime is required up to Python 3.14, where its wheels stop, so the package
+  still installs on 3.15 and only this reading says it cannot run there.
+
 ### Changed (breaking)
 
 The command lines follow the suite's CLI contract (lot 7, 2026-12-28), which

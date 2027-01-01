@@ -52,6 +52,14 @@ MEASURED: dict[str, tuple[str, ...]] = {
     # Measured on 2026-12-29: os-helper 4.4.0 declares >=3.10, no ceiling.
     'os-helper': ('3.10', '3.11', '3.12', '3.13', '3.14', '3.15'),
     'uvicorn': ('3.10', '3.11', '3.12', '3.13', '3.14', '3.15'),
+    # Measured on 2027-01-01 against the simple index: cp310 to cp314 wheels,
+    # no sdist. The requirement carries python_version < '3.15', so on 3.15 pip
+    # leaves it out and the install still completes: the requirement reaches
+    # every minor, the attention reading stops at 3.14.
+    'onnxruntime': ('3.10', '3.11', '3.12', '3.13', '3.14', '3.15'),
+    # Measured on 2027-01-01: wheels to cp315 plus an sdist.
+    'numpy': ('3.10', '3.11', '3.12', '3.13', '3.14', '3.15'),
+    'Pillow': ('3.10', '3.11', '3.12', '3.13', '3.14', '3.15'),
 }
 
 

@@ -201,6 +201,40 @@ n'est pas sur la ligne où s'ouvre sa balise, est compté comme non corrigeable 
 correcteur a changé quelque chose, et garde ses fins de ligne (un fichier dont les lignes finissent par retour chariot + saut de ligne,
 en anglais carriage return line feed, CRLF, comme les écrit le Bloc-notes de Windows, reste CRLF). Il réécrit la page : relisez le diff avant de le committer.
 
+## Où va le regard : `sprezzature-ux-laws-attention`
+
+Les autres mesures lisent le balisage. Celle-ci lit des pixels, ceux de la capture d'une
+page, d'une figure, d'une carte, d'un écran ou d'une image de vidéo. Un modèle prédit où le
+regard se pose pendant les premières secondes d'un regard libre, puis donne trois nombres
+pour chaque élément que vous nommez (l'appel à l'action d'une page, le message d'une
+figure, l'action principale d'un écran) :
+
+- `share`, la part de l'attention prédite dans sa boîte ;
+- `lift`, cette part rapportée à la part de l'image qu'occupe la boîte (1 veut dire
+  « autant que sa taille ») ;
+- `order`, le rang auquel le regard prédit l'atteint pour la première fois.
+
+```bash
+sprezzature-ux-laws-attention capture.png --boxes boxes.json --target "Réserver un appel" --out heat.png
+```
+
+`boxes.json` liste des `{"text", "x", "y", "w", "h"}` en pixels de l'image. `--out` écrit
+la chaleur par-dessus l'image, avec les six premières fixations numérotées ; `--json`
+imprime une enveloppe.
+
+Le modèle est un DINOv2 ViT-S/14 figé suivi d'un décodeur léger, entraîné sur UEyes
+(JIANG et coll., CHI 2023, CC BY 4.0) : 1 980 écrans vus par 62 personnes. Sur ses
+108 écrans de test, sa carte a une corrélation de 0,718 avec les cartes mesurées sur trois
+secondes, contre 0,451 pour une carte moyenne qui ne regarde jamais l'image. L'ordre vient
+de la méthode du gagnant avec inhibition du retour (ITTI et KOCH, 1998), réglée sur les
+mêmes données. Ses rangs de première visite s'accordent à chaque participant
+(Spearman 0,512) un peu mieux que le consensus des autres participants (0,477). Il prédit
+l'attention, pas les clics : aucune étude publiée ne relie l'une aux autres.
+
+Le fichier du modèle (ONNX, environ 90 Mo) tourne avec onnxruntime sur processeur sous
+macOS, Windows et Linux. `--model`, puis `SPREZZATURE_ATTENTION_MODEL`, puis
+`~/.cache/sprezzature-ux-laws/attention_dinov2s_3s_v1.onnx` disent où il se trouve.
+
 ## Depuis Python
 
 ```python

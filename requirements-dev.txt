@@ -10,3 +10,6 @@ mypy>=1.11
 # suite and speaker-helper reached it first. starlette's own `full` extra
 # lists both, which is why this is additive rather than a pin.
 httpx2>=2.0.0
+# The attention tests build a tiny ONNX model of their own rather than ship
+# the 90 MB one: onnx writes it, onnxruntime (a base dependency) runs it.
+onnx>=1.15
