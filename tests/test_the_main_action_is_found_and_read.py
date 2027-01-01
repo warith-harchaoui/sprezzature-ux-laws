@@ -78,3 +78,21 @@ def test_a_bright_main_action_passes(tmp_path, model) -> None:
 def test_a_screen_without_a_main_action_says_so(tmp_path, model) -> None:
     r = ma.read_screen(shot(tmp_path, (40, 300, 160, 350), [HELP]), str(model))
     assert r.label is None and r.rules == ["UXA204"]
+
+
+def test_the_main_action_drawn_twice_is_not_its_own_rival(tmp_path, model) -> None:
+    again = {**SAVE, "x": 600, "y": 40, "w": 160, "h": 80}  # the same words in the header
+    r = ma.read_screen(shot(tmp_path, (600, 40, 760, 120), [SAVE, again]), str(model))
+    assert "UXA203" not in r.rules and r.rival is None
+
+
+def test_a_main_action_off_the_image_is_not_on_the_first_screen(tmp_path, model) -> None:
+    gone = {**SAVE, "x": 900, "y": 500}
+    r = ma.read_screen(shot(tmp_path, (40, 300, 160, 350), [gone]), str(model))
+    assert r.label is None and r.rules == ["UXA204"]
+
+
+def test_buttons_that_all_link_to_nowhere_stay_rivals() -> None:
+    save = {**SAVE, "href": "#"}
+    other = {**HELP, "tag": "button", "href": "#"}
+    assert not ma.same_action(save, other)

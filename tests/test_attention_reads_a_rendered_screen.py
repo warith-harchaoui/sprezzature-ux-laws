@@ -136,3 +136,21 @@ def test_an_unreachable_model_says_where_it_looked(tmp_path) -> None:
     target = tmp_path / "cache" / "attention.onnx"
     with pytest.raises(att.ModelMissing, match="could not be read"):
         att.fetch_model(target, (tmp_path / "absent.onnx").as_uri(), "0" * 64)
+
+
+def test_focus_runs_from_an_even_spread_to_a_single_point() -> None:
+    even = np.full((300, 500), 1 / (300 * 500))
+    point = np.zeros((300, 500))
+    point[150, 250] = 1.0
+    assert att.focus(even) == 0.0
+    assert att.focus(point) > 0.95
+    half = np.zeros((300, 500))
+    half[:, :250] = 1 / (300 * 250)
+    assert att.focus(half) == pytest.approx(1 / 12, abs=0.002)  # one bit of 12 on 64 x 64
+
+
+def test_a_transparent_capture_reads_as_white_not_black() -> None:
+    from PIL import Image
+
+    clear = Image.new("RGBA", (20, 20), (0, 0, 0, 0))
+    assert att._on_white(clear).getpixel((5, 5)) == (255, 255, 255)

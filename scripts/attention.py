@@ -12,8 +12,10 @@ The image is fitted in a 448 px square with its proportions kept (a squashed
 phone screen moves every line of text), read by a frozen DINOv2 ViT-S/14,
 and a light decoder turns its patch tokens into a 128 x 128 map. The model
 was trained on UEyes (JIANG et al., CHI 2023, CC BY 4.0), 1,980 screens
-seen by 62 people: on its 108 test screens it reaches a correlation of 0.718
-with the measured 3 s maps, against 0.451 for one mean map that never looks
+seen by 62 people, with the 322 maps of EyeCatchingMaps (WENCLIK and TOUYA,
+AGILE 2024, CC BY 4.0) seen four times per pass. On held-out screens and maps
+it reaches a correlation of 0.713 and 0.840 with the measured maps, against
+0.708 and 0.690 for the screens-only model, or 0.561 on maps for one mean map that never looks
 at the image.
 
 From that density this module reads, for the boxes a caller names (the
@@ -39,7 +41,7 @@ action to conversion, so nothing here says it does.
 The model file (ONNX, about 90 MB) runs with onnxruntime on CPU under macOS,
 Windows and Linux. Its path comes from ``--model``, then
 ``SPREZZATURE_ATTENTION_MODEL``, then
-``~/.cache/sprezzature-ux-laws/attention_dinov2s_3s_v1.onnx``.
+``~/.cache/sprezzature-ux-laws/attention_dinov2s_3s_v2.onnx``.
 
 Usage
 -----
@@ -58,6 +60,7 @@ Author
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import sys
@@ -91,15 +94,15 @@ STEPS = 12
 #: blurred three-second maps put it, misses the line's own box.
 REACH = 0.02
 #: The model file when no flag nor environment variable names one.
-DEFAULT_MODEL = Path.home() / ".cache" / "sprezzature-ux-laws" / "attention_dinov2s_3s_v1.onnx"
+DEFAULT_MODEL = Path.home() / ".cache" / "sprezzature-ux-laws" / "attention_dinov2s_3s_v2.onnx"
 MODEL_ENV = "SPREZZATURE_ATTENTION_MODEL"
 #: Where the default model is fetched from on first use, and the digest the
 #: download has to match before it is kept.
 MODEL_URL = (
     "https://github.com/warith-harchaoui/sprezzature-ux-laws/releases/download/"
-    "attention-v1/attention_dinov2s_3s_v1.onnx"
+    "attention-v2/attention_dinov2s_3s_v2.onnx"
 )
-MODEL_SHA256 = "cdfc0c3de3b650860829274a3ed272fb3daad1d4bee0f0f0970a96e4cb30403a"
+MODEL_SHA256 = "1ca9e0ce212bdd95448df58924168be85eb091cf6266a5c5e0ba3461b68f5ee0"
 
 
 class ModelMissing(FileNotFoundError):
@@ -144,19 +147,25 @@ def model_path(flag: str | None = None) -> Path:
 def fetch_model(path: Path, url: str = MODEL_URL, sha256: str = MODEL_SHA256) -> Path:
     """Download the default model once, in one request, kept only if its digest matches."""
     import hashlib
+    import http.client
+    import tempfile
     import urllib.request
 
-    path.parent.mkdir(parents=True, exist_ok=True)
-    part = path.with_suffix(".part")
     request = urllib.request.Request(url, headers={"User-Agent": "sprezzature-ux-laws"})
     digest = hashlib.sha256()
+    part: Path | None = None
     try:
-        with urllib.request.urlopen(request, timeout=60) as answer, part.open("wb") as out:
-            for chunk in iter(lambda: answer.read(1 << 20), b""):
-                digest.update(chunk)
-                out.write(chunk)
-    except OSError as exc:
-        part.unlink(missing_ok=True)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        # A name of its own: two first readings at once must not write one file.
+        with tempfile.NamedTemporaryFile(dir=path.parent, suffix=".part", delete=False) as out:
+            part = Path(out.name)
+            with urllib.request.urlopen(request, timeout=60) as answer:
+                for chunk in iter(lambda: answer.read(1 << 20), b""):
+                    digest.update(chunk)
+                    out.write(chunk)
+    except (OSError, http.client.HTTPException) as exc:
+        if part is not None:
+            part.unlink(missing_ok=True)
         raise ModelMissing(
             f"no attention model at {path}, and {url} could not be read ({exc}); "
             f"pass --model PATH or set {MODEL_ENV}"
@@ -164,6 +173,8 @@ def fetch_model(path: Path, url: str = MODEL_URL, sha256: str = MODEL_SHA256) ->
     if digest.hexdigest() != sha256:
         part.unlink(missing_ok=True)
         raise ModelMissing(f"{url} did not match its SHA-256; nothing was kept")
+    if part is None:
+        raise ModelMissing(f"{url} gave nothing to keep")
     part.replace(path)
     return path
 
@@ -179,10 +190,21 @@ def letterbox(image: Image.Image, side: int, fill: Any) -> Image.Image:
     return canvas
 
 
+def _on_white(image: Image.Image) -> Image.Image:
+    """``image`` in RGB, its transparent pixels white rather than black."""
+    from PIL import Image
+
+    if image.mode in ("RGBA", "LA") or (image.mode == "P" and "transparency" in image.info):
+        rgba = image.convert("RGBA")
+        white = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+        return Image.alpha_composite(white, rgba).convert("RGB")
+    return image.convert("RGB")
+
+
 def _input(image: Image.Image) -> np.ndarray:
     import numpy as np
 
-    square = letterbox(image.convert("RGB"), SIDE, (255, 255, 255))
+    square = letterbox(_on_white(image), SIDE, (255, 255, 255))
     x = np.asarray(square, dtype=np.float32) / 255.0
     x = (x - np.array(MEAN, np.float32)) / np.array(STD, np.float32)
     return x.transpose(2, 0, 1)[None]
@@ -196,19 +218,25 @@ def _density(logits: np.ndarray) -> np.ndarray:
     return (e / e.sum()).reshape(logits.shape[-2:])
 
 
+@functools.lru_cache(maxsize=2)
+def _session(model: str) -> Any:
+    """One ONNX session per model file: loading 90 MB per image was most of a sweep's time."""
+    try:
+        import onnxruntime as ort
+    except ImportError as exc:
+        raise ImportError(
+            f"the attention reading needs onnxruntime, which could not be imported on Python "
+            f"{sys.version_info.major}.{sys.version_info.minor} ({exc}); its wheels stop at 3.14"
+        ) from exc
+    return ort.InferenceSession(model, providers=["CPUExecutionProvider"])
+
+
 def predict(image: Image.Image, model: Path) -> np.ndarray:
     """Predicted attention density over ``image`` at its own size; sums to 1."""
     import numpy as np
     from PIL import Image
 
-    try:
-        import onnxruntime as ort
-    except ImportError as exc:  # no wheel for this Python yet (3.15 on 2027-01-01)
-        raise ImportError(
-            f"the attention reading needs onnxruntime, which has no wheel for Python "
-            f"{sys.version_info.major}.{sys.version_info.minor} yet"
-        ) from exc
-    session = ort.InferenceSession(str(model), providers=["CPUExecutionProvider"])
+    session = _session(str(model))
     name = session.get_inputs()[0].name
     dens = _density(session.run(None, {name: _input(image)})[0])
     scale = OUT / max(image.size)
@@ -241,6 +269,8 @@ def gaze_order(density: np.ndarray, steps: int = STEPS) -> list[tuple[float, flo
     points: list[tuple[float, float]] = []
     current: tuple[float, float] | None = None
     for _ in range(steps):
+        if s.max() <= 1e-9:  # the map is spent: no look is left to predict
+            break
         score = s
         if current is not None:
             score = s * np.exp(-NEAR * ((xx - current[0]) ** 2 + (yy - current[1]) ** 2))
@@ -249,6 +279,29 @@ def gaze_order(density: np.ndarray, steps: int = STEPS) -> list[tuple[float, flo
         points.append(current)
         s = s * (1 - np.exp(-((xx - current[0]) ** 2 + (yy - current[1]) ** 2) / (2 * IOR**2)))
     return points
+
+
+#: The grid focus is measured on, so the score does not move with image size.
+FOCUS_GRID = 64
+
+
+def focus(density: np.ndarray, grid: int = FOCUS_GRID) -> float:
+    """How concentrated the predicted attention is, from 0 (spread evenly) to 1 (one point).
+
+    One minus the entropy of the density, pooled on a fixed ``grid`` x ``grid``
+    lattice, over the entropy of an even spread. Neurons and Attention Insight
+    sell a "focus" score of this kind; this one says how it is computed.
+    """
+    import numpy as np
+    from PIL import Image
+
+    pooled = np.asarray(
+        Image.fromarray(density.astype(np.float32)).resize((grid, grid), Image.Resampling.BOX),
+        dtype=np.float64,
+    )
+    q = pooled / (pooled.sum() or 1.0)
+    q = q[q > 0]
+    return round(float(1 + (q * np.log(q)).sum() / np.log(grid * grid)), 3)
 
 
 def read_boxes(density: np.ndarray, boxes: list[Box]) -> list[Reading]:
@@ -349,6 +402,7 @@ def analyse(
     return {
         "image": str(image_path),
         "size": list(image.size),
+        "focus": focus(density),
         "gaze_order": [[round(x, 4), round(y, 4)] for x, y in gaze_order(density)],
         "boxes": [asdict(r) for r in readings],
         "target": asdict(chosen[0]) if chosen else None,
@@ -357,7 +411,7 @@ def analyse(
 
 
 def _text_report(data: dict[str, Any]) -> str:
-    lines = [f"{data['image']}  {data['size'][0]}x{data['size'][1]}"]
+    lines = [f"{data['image']}  {data['size'][0]}x{data['size'][1]}  focus {data['focus']}"]
     if data["target"]:
         t = data["target"]
         rank = f"reached {t['order']}" if t["order"] else "not reached in the first fixations"

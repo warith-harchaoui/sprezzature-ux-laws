@@ -99,6 +99,24 @@ def main_action(boxes: list[dict[str, Any]]) -> dict[str, Any] | None:
     return None
 
 
+#: Two boxes overlapping this much of the smaller one are one action drawn twice.
+SAME_PLACE = 0.5
+
+
+def same_action(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    """``b`` repeats ``a``: the same link, the same words, or the same place on screen."""
+    href = (a.get("href") or "").strip()
+    # "#" and javascript: lead nowhere: a shared one says nothing about the action.
+    if href and not href.startswith(("#", "javascript:")) and href == b.get("href"):
+        return True
+    if a.get("text") and a.get("text", "").strip().lower() == b.get("text", "").strip().lower():
+        return True
+    ox = min(a["x"] + a["w"], b["x"] + b["w"]) - max(a["x"], b["x"])
+    oy = min(a["y"] + a["h"], b["y"] + b["h"]) - max(a["y"], b["y"])
+    smaller = min(a["w"] * a["h"], b["w"] * b["h"]) or 1
+    return ox > 0 and oy > 0 and ox * oy / smaller > SAME_PLACE
+
+
 def _box(att: Any, b: dict[str, Any]) -> Any:
     return att.Box(b["text"], b["x"], b["y"], b["w"], b["h"], b.get("href", ""), b.get("cta", ""))
 
@@ -115,9 +133,14 @@ def read_screen(shot: Any, model: str | None) -> ActionReading:
     att.overlay(image, density, [_box(att, chosen)] if chosen else []).save(heat)
     if chosen is None:
         return ActionReading(shot.url, shot.device, None, None, None, None, ["UXA204"], str(heat))
-    actions = [b for b in shot.boxes if is_action(b) and b is not chosen]
+    # A header and a hero both offering the main action, or a button inside
+    # its own link, are the main action again: they are not rivals to it.
+    actions = [b for b in shot.boxes if is_action(b) and not same_action(chosen, b)]
     # read_boxes ranks its answer by share: the main action is read on its own.
-    (main,) = att.read_boxes(density, [_box(att, chosen)])
+    found = att.read_boxes(density, [_box(att, chosen)])
+    if not found:  # a box the image does not hold: off the first screen
+        return ActionReading(shot.url, shot.device, None, None, None, None, ["UXA204"], str(heat))
+    main = found[0]
     others = att.read_boxes(density, [_box(att, b) for b in actions])
     rules = []
     if main.order is None or main.order > FIRST_LOOKS:

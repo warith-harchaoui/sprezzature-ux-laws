@@ -222,10 +222,13 @@ sprezzature-ux-laws-attention capture.png --boxes boxes.json --target "Réserver
 la chaleur par-dessus l'image, avec les six premières fixations numérotées ; `--json`
 imprime une enveloppe.
 
-Le modèle est un DINOv2 ViT-S/14 figé suivi d'un décodeur léger, entraîné sur UEyes
-(JIANG et coll., CHI 2023, CC BY 4.0) : 1 980 écrans vus par 62 personnes. Sur ses
-108 écrans de test, sa carte a une corrélation de 0,718 avec les cartes mesurées sur trois
-secondes, contre 0,451 pour une carte moyenne qui ne regarde jamais l'image. L'ordre vient
+Le modèle est un DINOv2 ViT-S/14 figé suivi d'un décodeur léger, entraîné sur deux
+jeux de regards réels. UEyes (JIANG et coll., CHI 2023, CC BY 4.0) réunit 1 980 écrans vus
+par 62 personnes. EyeCatchingMaps (WENCLIK et TOUYA, AGILE 2024, CC BY 4.0) réunit
+322 cartes, chacune vue quatre fois par passe d'entraînement. Sur des écrans et des cartes
+tenus à l'écart de l'entraînement, sa carte a une corrélation de 0,713 et 0,840 avec les
+cartes mesurées. Un modèle entraîné sur les seuls écrans obtient 0,708 sur les mêmes écrans
+mais 0,690 sur les cartes, où une carte moyenne qui ne regarde jamais l'image obtient 0,561. L'ordre vient
 de la méthode du gagnant avec inhibition du retour (ITTI et KOCH, 1998), réglée sur les
 mêmes données. Ses rangs de première visite s'accordent à chaque participant
 (Spearman 0,512) un peu mieux que le consensus des autres participants (0,477). Il prédit
@@ -233,9 +236,9 @@ l'attention, pas les clics : aucune étude publiée ne relie l'une aux autres.
 
 Le fichier du modèle (ONNX, environ 90 Mo) tourne avec onnxruntime sur processeur sous
 macOS, Windows et Linux. `--model`, puis `SPREZZATURE_ATTENTION_MODEL`, puis
-`~/.cache/sprezzature-ux-laws/attention_dinov2s_3s_v1.onnx` disent où il se trouve. Quand
+`~/.cache/sprezzature-ux-laws/attention_dinov2s_3s_v2.onnx` disent où il se trouve. Quand
 aucun ne désigne de fichier, la première lecture le télécharge une fois depuis la version
-`attention-v1` de ce dépôt et ne le garde que si son SHA-256 concorde.
+`attention-v2` de ce dépôt et ne le garde que si son SHA-256 concorde.
 
 ### L'action principale d'un écran : `sprezzature-ux-laws-main-action`
 
