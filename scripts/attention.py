@@ -3,7 +3,7 @@
 attention
 =========
 
-Where the eye goes on a rendered screen, and in what order: the one measure
+Where the eye goes on a rendered screen, in what order: the one measure
 of this package that needs pixels rather than markup.
 
 A model predicts, for one image (a page capture, a figure, a map, a GUI
@@ -27,10 +27,10 @@ zone of a map, the main action of a screen):
 
 The gaze order is winner-take-all with inhibition of return (ITTI & KOCH,
 1998) plus a proximity term: the eye goes to the most salient point, that
-point dims, and the next fixation prefers a near neighbour. On the UEyes
+point dims, then the next fixation prefers a near neighbour. On the UEyes
 test screens its first-visit ranks agree with each participant
 (Spearman 0.512) a little better than the other participants' consensus does
-(0.477), and well above a left-to-right, top-to-bottom reading (0.373).
+(0.477), well above a left-to-right, top-to-bottom reading (0.373).
 
 What the model predicts is attention in free viewing, the first seconds. It
 is not a click rate: no published study ties predicted attention on a call to
@@ -84,6 +84,12 @@ IOR = 0.06
 NEAR = 2.0
 #: Fixations predicted, about three seconds of viewing.
 STEPS = 12
+#: A fixation reaches a box within this fraction of the image's longer side:
+#: the margin an area of interest is given in eye-tracking studies, about the
+#: one degree of visual angle an eye tracker is accurate to. Without it a
+#: predicted look that lands on the upper edge of a line of text, as the
+#: blurred three-second maps put it, misses the line's own box.
+REACH = 0.02
 #: The model file when no flag nor environment variable names one.
 DEFAULT_MODEL = Path.home() / ".cache" / "sprezzature-ux-laws" / "attention_dinov2s_3s_v1.onnx"
 MODEL_ENV = "SPREZZATURE_ATTENTION_MODEL"
@@ -212,6 +218,7 @@ def read_boxes(density: np.ndarray, boxes: list[Box]) -> list[Reading]:
     """Share, lift and first-visit rank of each box, largest share first."""
     h, w = density.shape
     path = gaze_order(density)
+    reach = REACH * max(h, w)
     out = []
     for b in boxes:
         x0, y0 = max(int(b.x), 0), max(int(b.y), 0)
@@ -221,7 +228,11 @@ def read_boxes(density: np.ndarray, boxes: list[Box]) -> list[Reading]:
         share = float(density[y0:y1, x0:x1].sum())
         area = (x1 - x0) * (y1 - y0) / (w * h)
         order = next(
-            (i for i, (px, py) in enumerate(path, 1) if x0 <= px * w < x1 and y0 <= py * h < y1),
+            (
+                i
+                for i, (px, py) in enumerate(path, 1)
+                if x0 - reach <= px * w < x1 + reach and y0 - reach <= py * h < y1 + reach
+            ),
             None,
         )
         out.append(
@@ -332,7 +343,7 @@ def main(argv: list[str] | None = None) -> int:
         "sprezzature-ux-laws-attention",
         help=(
             "Predicted attention on a rendered screen: where the eye goes in the "
-            "first seconds, in what order, and how much of it each named element gets.\n\n"
+            "first seconds, in what order, how much of it each named element gets.\n\n"
             "IMAGE is a capture of a page, a figure, a map, a screen or a video frame."
         ),
     )

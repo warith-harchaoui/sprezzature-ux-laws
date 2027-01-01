@@ -5,12 +5,12 @@ main_action
 
 Does the eye find the main action of a screen? A page, a generated
 component or a local GUI is captured on its first screen at four device
-sizes, its main action is recognised among its buttons and links, and the
+sizes. Its main action is recognised among its buttons and links, then the
 attention model of :mod:`attention` says where the gaze lands.
 
 A screen has one main action, the one the person came to do: submit the
 form, save the settings, start the run. Material Design gives it the one
-filled button of the screen, and the Nielsen Norman Group's guidance on
+filled button of the screen. The Nielsen Norman Group's guidance on
 primary buttons says the same thing for the same reason: two actions that
 look equally important make the person stop and choose (Hick's law, which
 this package already measures on menus).

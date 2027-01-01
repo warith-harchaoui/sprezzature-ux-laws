@@ -1,6 +1,6 @@
 """
 The main-action reading of ``scripts/main_action.py``: which element is the
-main action of a screen, and the warnings the attention model's density
+main action of a screen, with the warnings the attention model's density
 gives it. The capture is stood in for by a PNG and its boxes, so no Chrome is
 needed; the model is the brightness graph of the attention test.
 

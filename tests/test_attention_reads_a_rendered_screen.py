@@ -103,3 +103,13 @@ def test_a_box_without_its_coordinates_is_refused_by_name(tmp_path) -> None:
     bad.write_text(json.dumps([{"text": "x", "x": 1, "y": 2}]))
     with pytest.raises(ValueError, match="lacks w, h"):
         att.load_boxes(bad)
+
+
+def test_a_look_on_the_upper_edge_of_a_line_reaches_it() -> None:
+    density = np.zeros((400, 800))
+    density[95, 400] = 1.0  # 5 px above the line, within the margin of 16 px
+    line = att.Box("A headline", 100, 100, 600, 40)
+    far = att.Box("Far below", 100, 300, 600, 40)
+    by = {r.text: r for r in att.read_boxes(density, [line, far])}
+    assert by["A headline"].order == 1
+    assert by["Far below"].order != 1
