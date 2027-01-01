@@ -213,7 +213,9 @@ participant (Spearman 0.512) a little better than the other participants' consen
 
 The model file (ONNX, about 90 MB) runs with onnxruntime on CPU under macOS, Windows and
 Linux. `--model`, then `SPREZZATURE_ATTENTION_MODEL`, then
-`~/.cache/sprezzature-ux-laws/attention_dinov2s_3s_v1.onnx` say where it is.
+`~/.cache/sprezzature-ux-laws/attention_dinov2s_3s_v1.onnx` say where it is. When none of
+them names a file, the first reading downloads it once from the `attention-v1` release of
+this repository and keeps it only if its SHA-256 matches.
 
 ### The main action of a screen: `sprezzature-ux-laws-main-action`
 

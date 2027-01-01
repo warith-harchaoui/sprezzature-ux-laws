@@ -14,6 +14,9 @@ All notable changes to sprezzature-ux-laws are documented here.
   participant at Spearman 0.512. It runs as ONNX under onnxruntime on CPU;
   onnxruntime is required up to Python 3.14, where its wheels stop, so the package
   still installs on 3.15 and only this reading says it cannot run there.
+  With no `--model` nor `SPREZZATURE_ATTENTION_MODEL`, the first reading downloads
+  the model once from the `attention-v1` release (one request, about 90 MB) and keeps
+  it only if its SHA-256 matches.
 - `sprezzature-ux-laws-main-action` reads the main action of a screen (a page, a
   generated component, a local GUI): it captures the first screen at four device
   sizes through headless Chrome, recognises the main action (`data-primary`, then a

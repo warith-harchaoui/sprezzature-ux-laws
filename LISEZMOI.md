@@ -233,7 +233,9 @@ l'attention, pas les clics : aucune étude publiée ne relie l'une aux autres.
 
 Le fichier du modèle (ONNX, environ 90 Mo) tourne avec onnxruntime sur processeur sous
 macOS, Windows et Linux. `--model`, puis `SPREZZATURE_ATTENTION_MODEL`, puis
-`~/.cache/sprezzature-ux-laws/attention_dinov2s_3s_v1.onnx` disent où il se trouve.
+`~/.cache/sprezzature-ux-laws/attention_dinov2s_3s_v1.onnx` disent où il se trouve. Quand
+aucun ne désigne de fichier, la première lecture le télécharge une fois depuis la version
+`attention-v1` de ce dépôt et ne le garde que si son SHA-256 concorde.
 
 ### L'action principale d'un écran : `sprezzature-ux-laws-main-action`
 

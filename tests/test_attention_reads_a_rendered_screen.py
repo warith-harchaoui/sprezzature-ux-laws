@@ -113,3 +113,26 @@ def test_a_look_on_the_upper_edge_of_a_line_reaches_it() -> None:
     by = {r.text: r for r in att.read_boxes(density, [line, far])}
     assert by["A headline"].order == 1
     assert by["Far below"].order != 1
+
+
+def test_the_default_model_is_fetched_once_and_checked(tmp_path, model) -> None:
+    import hashlib
+
+    digest = hashlib.sha256(model.read_bytes()).hexdigest()
+    target = tmp_path / "cache" / "attention.onnx"
+    got = att.fetch_model(target, model.as_uri(), digest)
+    assert got == target and target.read_bytes() == model.read_bytes()
+    assert not target.with_suffix(".part").exists()
+
+
+def test_a_download_that_does_not_match_its_digest_is_not_kept(tmp_path, model) -> None:
+    target = tmp_path / "cache" / "attention.onnx"
+    with pytest.raises(att.ModelMissing, match="SHA-256"):
+        att.fetch_model(target, model.as_uri(), "0" * 64)
+    assert not target.exists() and not target.with_suffix(".part").exists()
+
+
+def test_an_unreachable_model_says_where_it_looked(tmp_path) -> None:
+    target = tmp_path / "cache" / "attention.onnx"
+    with pytest.raises(att.ModelMissing, match="could not be read"):
+        att.fetch_model(target, (tmp_path / "absent.onnx").as_uri(), "0" * 64)

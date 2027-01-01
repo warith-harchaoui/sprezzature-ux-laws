@@ -93,6 +93,13 @@ REACH = 0.02
 #: The model file when no flag nor environment variable names one.
 DEFAULT_MODEL = Path.home() / ".cache" / "sprezzature-ux-laws" / "attention_dinov2s_3s_v1.onnx"
 MODEL_ENV = "SPREZZATURE_ATTENTION_MODEL"
+#: Where the default model is fetched from on first use, and the digest the
+#: download has to match before it is kept.
+MODEL_URL = (
+    "https://github.com/warith-harchaoui/sprezzature-ux-laws/releases/download/"
+    "attention-v1/attention_dinov2s_3s_v1.onnx"
+)
+MODEL_SHA256 = "cdfc0c3de3b650860829274a3ed272fb3daad1d4bee0f0f0970a96e4cb30403a"
 
 
 class ModelMissing(FileNotFoundError):
@@ -124,10 +131,40 @@ class Reading:
 
 
 def model_path(flag: str | None = None) -> Path:
-    """The model file: ``--model``, then the variable, then the cache."""
-    path = Path(flag or os.environ.get(MODEL_ENV) or DEFAULT_MODEL).expanduser()
-    if not path.is_file():
+    """The model file: ``--model``, then the variable, then the cache, fetched once."""
+    named = flag or os.environ.get(MODEL_ENV)
+    path = Path(named or DEFAULT_MODEL).expanduser()
+    if path.is_file():
+        return path
+    if named:
         raise ModelMissing(f"no attention model at {path}; pass --model PATH or set {MODEL_ENV}")
+    return fetch_model(path)
+
+
+def fetch_model(path: Path, url: str = MODEL_URL, sha256: str = MODEL_SHA256) -> Path:
+    """Download the default model once, in one request, kept only if its digest matches."""
+    import hashlib
+    import urllib.request
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_suffix(".part")
+    request = urllib.request.Request(url, headers={"User-Agent": "sprezzature-ux-laws"})
+    digest = hashlib.sha256()
+    try:
+        with urllib.request.urlopen(request, timeout=60) as answer, part.open("wb") as out:
+            for chunk in iter(lambda: answer.read(1 << 20), b""):
+                digest.update(chunk)
+                out.write(chunk)
+    except OSError as exc:
+        part.unlink(missing_ok=True)
+        raise ModelMissing(
+            f"no attention model at {path}, and {url} could not be read ({exc}); "
+            f"pass --model PATH or set {MODEL_ENV}"
+        ) from exc
+    if digest.hexdigest() != sha256:
+        part.unlink(missing_ok=True)
+        raise ModelMissing(f"{url} did not match its SHA-256; nothing was kept")
+    part.replace(path)
     return path
 
 
