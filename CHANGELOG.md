@@ -4,28 +4,6 @@ All notable changes to sprezzature-ux-laws are documented here.
 
 ## [1.7.0] — unreleased
 
-### Added
-
-- `sprezzature-ux-laws-attention` reads a rendered screen: where the eye lands in
-  the first seconds, in what order, and the share, lift and first-visit rank of
-  each element a caller names. The model (frozen DINOv2 ViT-S/14 plus a decoder,
-  trained on UEyes screens and EyeCatchingMaps maps, both CC BY 4.0) reaches a
-  correlation of 0.713 on held-out screens and 0.840 on held-out maps, where a
-  screens-only model scores 0.708 and 0.690; the gaze order agrees with each
-  participant at Spearman 0.512. It runs as ONNX under onnxruntime on CPU;
-  onnxruntime is required up to Python 3.14, where its wheels stop, so the package
-  still installs on 3.15 and only this reading says it cannot run there.
-  With no `--model` nor `SPREZZATURE_ATTENTION_MODEL`, the first reading downloads
-  the model once from the `attention-v2` release (one request, about 90 MB) and keeps
-  it only if its SHA-256 matches.
-- `sprezzature-ux-laws-main-action` reads the main action of a screen (a page, a
-  generated component, a local GUI): it captures the first screen at four device
-  sizes through headless Chrome, recognises the main action (`data-primary`, then a
-  submit button, then a `primary` or `cta` class) and warns when the gaze misses it
-  (`UXA201`), when it draws less than its size (`UXA202`) or when another action draws
-  more (`UXA203`). New dependency: `websocket-client`. The capture is shared with
-  sprezzature-publish through `sync_helpers.py`.
-
 ### Changed (breaking)
 
 The command lines follow the suite's CLI contract (lot 7, 2026-12-28), which

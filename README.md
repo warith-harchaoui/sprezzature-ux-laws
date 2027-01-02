@@ -185,58 +185,6 @@ unfixable and stays among the remaining findings.
 `--fix` writes the page only when a fixer changed something, and keeps its line endings
 (a file ending its lines in carriage return + line feed, CRLF, as Windows Notepad writes them, stays CRLF). It rewrites the page, so diff the result before committing it.
 
-## Where the eye goes: `sprezzature-ux-laws-attention`
-
-The other measures read markup. This one reads pixels, from a capture of a page, a
-figure, a map, a screen or a video frame. A model predicts where the eye lands in the first seconds
-of free viewing, then reads three numbers for each element you name (the call to action
-of a page, the message of a figure, the main action of a screen):
-
-- `share`, the part of the predicted attention inside its box;
-- `lift`, that share over the box's part of the image (1 means "as much as its size");
-- `order`, the rank at which the predicted gaze first reaches it.
-
-```bash
-sprezzature-ux-laws-attention capture.png --boxes boxes.json --target "Book a call" --out heat.png
-```
-
-`boxes.json` lists `{"text", "x", "y", "w", "h"}` in image pixels. `--out` writes the heat
-over the image with the first six fixations numbered; `--json` prints one envelope.
-
-The model is a frozen DINOv2 ViT-S/14 with a light decoder, trained on two sets of real
-gaze. UEyes (JIANG et al., CHI 2023, CC BY 4.0) holds 1,980 screens seen by 62 people.
-EyeCatchingMaps (WENCLIK and TOUYA, AGILE 2024, CC BY 4.0) holds 322 maps, each seen four
-times per training pass. On screens and maps held out of training, its map correlates at
-0.713 and 0.840 with the measured ones. A model trained on screens alone scores 0.708 on
-the same screens but 0.690 on the maps, where one mean map that never looks at the image
-scores 0.561. The order is winner-take-all with inhibition of return
-(ITTI and KOCH, 1998), fitted on the same data. Its first-visit ranks agree with each
-participant (Spearman 0.512) a little better than the other participants' consensus
-(0.477). It predicts attention, not clicks: no published study ties one to the other.
-
-The model file (ONNX, about 90 MB) runs with onnxruntime on CPU under macOS, Windows and
-Linux. `--model`, then `SPREZZATURE_ATTENTION_MODEL`, then
-`~/.cache/sprezzature-ux-laws/attention_dinov2s_3s_v2.onnx` say where it is. When none of
-them names a file, the first reading downloads it once from the `attention-v2` release of
-this repository and keeps it only if its SHA-256 matches.
-
-### The main action of a screen: `sprezzature-ux-laws-main-action`
-
-```bash
-sprezzature-ux-laws-main-action http://127.0.0.1:8080/ settings.html
-```
-
-A screen has one main action, the one the person came to do, such as sending the form,
-saving the settings or starting the run. This command captures the first screen of each
-page at phone, tablet, laptop and desktop sizes through headless Chrome. It takes as the
-main action an element marked `data-primary`. Without one it falls back on a submit
-button, or on a button whose class names it `primary` or `cta`. The model says whether
-the gaze reaches it in the first six fixations (`UXA201`) and whether it draws at least
-what its size would give it (`UXA202`). Material Design keeps one filled button per
-screen for the reason `UXA203` checks: when another action draws more attention than the
-main one, the person stops to choose. `UXA204` says that no main action shows on the
-first screen at that size. Each capture gets its heat overlay in `--out`.
-
 ## From Python
 
 ```python

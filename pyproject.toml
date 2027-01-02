@@ -53,17 +53,6 @@ dependencies = [
     # mcp 2.4 also pulls cryptography 51, which has no wheel for macOS x86_64
     # and fails to build there. Every other dependency carries a floor only.
     "mcp<2.0",
-    # The attention reading (scripts/attention.py) runs an ONNX model on a
-    # rendered screen: onnxruntime has wheels for macOS, Windows and Linux,
-    # so the same file reads the same pixels everywhere. Its wheels stop at
-    # 3.14 (measured 2027-01-01, it ships no sdist): on 3.15 pip skips it, the
-    # package installs, and only the attention reading says it cannot run.
-    "numpy>=1.24",
-    "Pillow>=10.0.0",
-    "onnxruntime>=1.17; python_version < '3.15'",
-    # The main-action reading (scripts/main_action.py) captures a screen
-    # through the Chrome DevTools protocol, which speaks over a websocket.
-    "websocket-client>=1.6",
 ]
 
 [project.optional-dependencies]
@@ -84,10 +73,6 @@ sprezzature-ux-laws-audit = "sprezzature_ux_laws_scripts.audit_laws_of_ux:main"
 # script above. Both parse with click, the suite's only command-line parser:
 # the per-tool script through scripts/_click.py, a file synced from the hub.
 sprezzature-ux-laws = "sprezzature_ux_laws.cli:main"
-# Predicted attention on a rendered screen: where the eye goes, in what order,
-# how much each named element gets (scripts/attention.py).
-sprezzature-ux-laws-attention = "sprezzature_ux_laws_scripts.attention:main"
-sprezzature-ux-laws-main-action = "sprezzature_ux_laws_scripts.main_action:main"
 sprezzature-ux-laws-mcp = "sprezzature_ux_laws.mcp:main"
 
 [project.urls]

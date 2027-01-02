@@ -201,64 +201,6 @@ n'est pas sur la ligne où s'ouvre sa balise, est compté comme non corrigeable 
 correcteur a changé quelque chose, et garde ses fins de ligne (un fichier dont les lignes finissent par retour chariot + saut de ligne,
 en anglais carriage return line feed, CRLF, comme les écrit le Bloc-notes de Windows, reste CRLF). Il réécrit la page : relisez le diff avant de le committer.
 
-## Où va le regard : `sprezzature-ux-laws-attention`
-
-Les autres mesures lisent le balisage. Celle-ci lit des pixels, ceux de la capture d'une
-page, d'une figure, d'une carte, d'un écran ou d'une image de vidéo. Un modèle prédit où le
-regard se pose pendant les premières secondes d'un regard libre, puis donne trois nombres
-pour chaque élément que vous nommez (l'appel à l'action d'une page, le message d'une
-figure, l'action principale d'un écran) :
-
-- `share`, la part de l'attention prédite dans sa boîte ;
-- `lift`, cette part rapportée à la part de l'image qu'occupe la boîte (1 veut dire
-  « autant que sa taille ») ;
-- `order`, le rang auquel le regard prédit l'atteint pour la première fois.
-
-```bash
-sprezzature-ux-laws-attention capture.png --boxes boxes.json --target "Réserver un appel" --out heat.png
-```
-
-`boxes.json` liste des `{"text", "x", "y", "w", "h"}` en pixels de l'image. `--out` écrit
-la chaleur par-dessus l'image, avec les six premières fixations numérotées ; `--json`
-imprime une enveloppe.
-
-Le modèle est un DINOv2 ViT-S/14 figé suivi d'un décodeur léger, entraîné sur deux
-jeux de regards réels. UEyes (JIANG et coll., CHI 2023, CC BY 4.0) réunit 1 980 écrans vus
-par 62 personnes. EyeCatchingMaps (WENCLIK et TOUYA, AGILE 2024, CC BY 4.0) réunit
-322 cartes, chacune vue quatre fois par passe d'entraînement. Sur des écrans et des cartes
-tenus à l'écart de l'entraînement, sa carte a une corrélation de 0,713 et 0,840 avec les
-cartes mesurées. Un modèle entraîné sur les seuls écrans obtient 0,708 sur les mêmes écrans
-mais 0,690 sur les cartes, où une carte moyenne qui ne regarde jamais l'image obtient 0,561. L'ordre vient
-de la méthode du gagnant avec inhibition du retour (ITTI et KOCH, 1998), réglée sur les
-mêmes données. Ses rangs de première visite s'accordent à chaque participant
-(Spearman 0,512) un peu mieux que le consensus des autres participants (0,477). Il prédit
-l'attention, pas les clics : aucune étude publiée ne relie l'une aux autres.
-
-Le fichier du modèle (ONNX, environ 90 Mo) tourne avec onnxruntime sur processeur sous
-macOS, Windows et Linux. `--model`, puis `SPREZZATURE_ATTENTION_MODEL`, puis
-`~/.cache/sprezzature-ux-laws/attention_dinov2s_3s_v2.onnx` disent où il se trouve. Quand
-aucun ne désigne de fichier, la première lecture le télécharge une fois depuis la version
-`attention-v2` de ce dépôt et ne le garde que si son SHA-256 concorde.
-
-### L'action principale d'un écran : `sprezzature-ux-laws-main-action`
-
-```bash
-sprezzature-ux-laws-main-action http://127.0.0.1:8080/ reglages.html
-```
-
-Un écran a une action principale, celle pour laquelle la personne est venue, comme
-envoyer le formulaire, enregistrer les réglages ou lancer le calcul. Cette commande
-capture le premier écran de chaque page aux tailles d'un téléphone, d'une tablette, d'un
-portable et d'un écran de bureau, par Chrome sans fenêtre. Elle prend pour action
-principale l'élément marqué `data-primary`. À défaut, elle se rabat sur le bouton
-d'envoi, ou sur un bouton dont la classe le dit `primary` ou `cta`. Le modèle dit si le
-regard l'atteint dans les six premières fixations (`UXA201`) et si elle reçoit au moins
-ce que sa surface lui donnerait (`UXA202`). Material Design garde un seul bouton plein
-par écran pour la raison que vérifie `UXA203` : quand une autre action attire plus que
-la principale, la personne s'arrête pour choisir. `UXA204` signale qu'aucune action
-principale ne paraît sur le premier écran à cette taille. Chaque capture reçoit sa carte
-de chaleur dans `--out`.
-
 ## Depuis Python
 
 ```python
