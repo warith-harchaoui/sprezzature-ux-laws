@@ -29,6 +29,10 @@ bumps the version to 1.7.0.
 
 ### Fixed
 
+- **The package installs on an Intel Mac again.** `mcp` pulls `cryptography`,
+  whose last wheel for macOS x86_64 is 48.0.1. Above it, the installer compiled
+  Rust sources and the whole install failed. Intel Macs now stop at 48.0.1;
+  every other machine takes the latest.
 - **The linear-time test measures the code, not the machine.** It held each hostile input under 10 s of wall time, and a busy machine failed it on three cases that were linear. It now doubles each input and checks that the CPU time does not quadruple. A quadratic stand-in fails it (0.14 s, then 0.62 s).
 
 ## [1.6.0] — 2026-12-10
