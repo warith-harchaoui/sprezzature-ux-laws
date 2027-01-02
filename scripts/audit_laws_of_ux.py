@@ -2157,22 +2157,7 @@ def main(argv: list[str] | None = None) -> int:
 
     from sprezzature_ux_laws._contract import guard, wants_json
 
-    as_json = wants_json(argv)
-
-    def call() -> int:
-        try:
-            return run_command(command, argv)
-        except SystemExit as stop:
-            # run_command has shown a usage error on stderr and exits 2 on it;
-            # under --json the caller is owed the failed envelope too.
-            usage = stop.__context__
-            if as_json and isinstance(usage, click.UsageError):
-                from os_helper.envelope import fail
-
-                fail(type(usage).__name__, usage.format_message())
-            raise
-
-    return guard(call, as_json=as_json, failure_exit=2)
+    return guard(lambda: run_command(command, argv), as_json=wants_json(argv), failure_exit=2)
 
 
 def _run(
