@@ -12,8 +12,7 @@ bumps the version to 1.7.0.
 - **`--json` prints one envelope** on `sprezzature-ux-laws` and
   `sprezzature-ux-laws-audit`, shaped `{"ok": true, "data": [<finding>, ...],
   "error": null}`. The bare array of 1.6 now sits under `data`. `ok` says
-  the audit ran; its findings stay in `data`. A target with no HTML file
-  prints an empty `data` under `--json`.
+  the audit ran; its findings stay in `data`.
 - **An audit that cannot run** (an unknown law, a missing path, a file that
   cannot be read) exits 2 with one `Error: <type>: <message>` line on
   stderr, plus a failed envelope under `--json`. The unknown-law line read
@@ -33,6 +32,20 @@ bumps the version to 1.7.0.
   whose last wheel for macOS x86_64 is 48.0.1. Above it, the installer compiled
   Rust sources and the whole install failed. Intel Macs now stop at 48.0.1;
   every other machine takes the latest.
+- **Jakob's fixer rewrites the element the finding names.** It took the first
+  clickable `<div>` or `<span>` of the line. Beside a labelled checkbox, that was the
+  styled `<span>` the rule leaves alone. It became a `<button>` inside the
+  `<label>`, which no longer ticks the box.
+- **An unreadable page is not a pass.** A picture named `.html` or a page saved as
+  UTF-16 came out with no error and exit 0, since no tag could be read from it. The
+  command now exits 2 with one `Error:` line.
+- **A usage error under `--json` prints the failed envelope** on both commands. stdout
+  stayed empty for an unknown option or a missing target.
+- The `info` line for a page without Tailwind says "Check it by hand". It said
+  "Checked by hand", which nobody had done.
+- README.md and LISEZMOI.md give exit 2, not 0, when no HTML file is found.
+  EXAMPLES.md shows the envelope `--json` prints, with `jq '.data | length'`: the
+  old `jq length` counted its three keys.
 - **The linear-time test measures the code, not the machine.** It held each hostile input under 10 s of wall time, and a busy machine failed it on three cases that were linear. It now doubles each input and checks that the CPU time does not quadruple. A quadratic stand-in fails it (0.14 s, then 0.62 s).
 
 ## [1.6.0] — 2026-12-10

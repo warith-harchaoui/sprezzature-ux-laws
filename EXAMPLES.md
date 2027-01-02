@@ -50,35 +50,40 @@ sprezzature-ux-laws-audit public/
 sprezzature-ux-laws-audit --json public/index.html
 ```
 
-Output (piped through `jq 'length'`, the same run prints `3`):
+Output. One envelope holds the findings under `data`, so
+`jq '.data | length'` prints `3`:
 
 ```json
-[
-  {
-    "law": "jakob",
-    "severity": "error",
-    "path": "public/index.html",
-    "line": 3,
-    "message": "<div> acts as a button. Use a real <button> or <a href>: native focus, Enter/Space, screen-reader role.",
-    "snippet": ""
-  },
-  {
-    "law": "fitts",
-    "severity": "warning",
-    "path": "public/index.html",
-    "line": 2,
-    "message": "<button> has no min-h-11 / h-11 (44 px). Confirm the hit area is at least 44×44.",
-    "snippet": ""
-  },
-  {
-    "law": "aesthetic-usability",
-    "severity": "warning",
-    "path": "public/index.html",
-    "line": 2,
-    "message": "<button> has no focus-visible:ring-* class. Add the house focus token.",
-    "snippet": ""
-  }
-]
+{
+  "ok": true,
+  "data": [
+    {
+      "law": "jakob",
+      "severity": "error",
+      "path": "public/index.html",
+      "line": 3,
+      "message": "<div> acts as a button. Use a real <button> or <a href>: native focus, Enter/Space, screen-reader role.",
+      "snippet": ""
+    },
+    {
+      "law": "fitts",
+      "severity": "warning",
+      "path": "public/index.html",
+      "line": 2,
+      "message": "<button> has no min-h-11 / h-11 (44 px). Confirm the hit area is at least 44×44.",
+      "snippet": ""
+    },
+    {
+      "law": "aesthetic-usability",
+      "severity": "warning",
+      "path": "public/index.html",
+      "line": 2,
+      "message": "<button> has no focus-visible:ring-* class. Add the house focus token.",
+      "snippet": ""
+    }
+  ],
+  "error": null
+}
 ```
 
 ## Restrict to specific laws

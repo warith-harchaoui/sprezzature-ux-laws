@@ -152,7 +152,7 @@ User: "Design a hero CTA for a settings page that respects Hick + Fitts."
 sprezzature-ux-laws-audit \
   --strict --json \
   sprezzature-ui/assets/components/ > .audit.json
-test -s .audit.json && jq length .audit.json
+jq '.data | length' .audit.json
 ```
 
 CI fails on any finding when `--strict`. Drop `--strict` to let

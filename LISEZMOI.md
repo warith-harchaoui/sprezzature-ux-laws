@@ -172,11 +172,13 @@ Un chemin qui n'existe pas est refusé par les deux commandes (code `2`).
 
 Codes de sortie :
 
-- `0` : aucun constat `error` (avec `--strict`, aucun constat du tout), ou aucun
-  fichier HTML trouvé. Un `--dry-run` sort toujours avec `0`.
+- `0` : aucun constat `error` (avec `--strict`, aucun constat du tout). Un
+  `--dry-run` qui a pu lire ses pages sort toujours avec `0`.
 - `1` : au moins un constat `error` (avec `--strict`, au moins un constat).
-- `2` : un identifiant inconnu dans `--only` ou `--ignore`, un chemin qui n'existe
-  pas, ou une autre erreur d'usage.
+- `2` : l'audit n'a pas pu tourner. Un identifiant inconnu dans `--only` ou
+  `--ignore`, un chemin qui n'existe pas, aucun fichier HTML parmi les cibles, un
+  fichier qui n'est pas du texte UTF-8 (une image, une page en UTF-16), une autre
+  erreur d'usage.
 
 Les constats sortent dans l'ordre des vérifications, pas dans l'ordre des lignes.
 

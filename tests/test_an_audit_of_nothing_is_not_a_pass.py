@@ -42,3 +42,24 @@ def test_an_empty_audit_fails_its_envelope(
 def test_a_directory_with_a_page_still_passes(tmp_path: Path) -> None:
     (tmp_path / "index.html").write_text("<p>ok</p>", encoding="utf-8")
     assert main([str(tmp_path)]) == 0
+
+
+@pytest.mark.parametrize("mode", [[], ["--fix"]])
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR",
+        b"\xff\xfe" + "<div onclick='a()'>x</div>".encode("utf-16-le"),
+        "<div onclick='a()'>x</div>".encode("utf-16-le"),
+    ],
+    ids=["a picture", "UTF-16", "UTF-16 with no mark"],
+)
+def test_a_file_no_tag_can_be_read_from_exits_2(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], content: bytes, mode: list[str]
+) -> None:
+    """Decoded as UTF-8 it held no tag, so the fake button went unseen and the gate was green."""
+    page = tmp_path / "page.html"
+    page.write_bytes(content)
+    assert main([*mode, str(page)]) == 2
+    assert "not a UTF-8 page" in capsys.readouterr().err
+    assert page.read_bytes() == content

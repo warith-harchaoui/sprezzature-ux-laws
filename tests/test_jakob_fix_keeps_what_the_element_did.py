@@ -55,3 +55,15 @@ def test_no_fixer_writes_into_the_text_of_a_textarea(tmp_path: Path) -> None:
     page.write_text(html, encoding="utf-8")
     fix_file(page, {"fitts", "aesthetic-usability", "jakob", "miller"})
     assert page.read_text(encoding="utf-8") == html
+
+
+def test_jakob_fix_rewrites_the_element_the_finding_is_about(tmp_path: Path) -> None:
+    """The styled span of a labelled checkbox became a button, which no longer ticks the box."""
+    skin = '<label><input type="checkbox"><span class="cursor-pointer">Style</span></label>'
+    out = _fix(tmp_path, skin + '<div onclick="a()">Menu</div>\n')
+    assert out == skin + '<button type="button" onclick="a()">Menu</button>\n'
+
+
+def test_jakob_fix_rewrites_every_fake_button_of_a_line(tmp_path: Path) -> None:
+    out = _fix(tmp_path, '<div onclick="a()">A</div><p>é</p><span role="button">B</span>\n')
+    assert out == '<button type="button" onclick="a()">A</button><p>é</p><button type="button">B</button>\n'

@@ -99,7 +99,8 @@ you run by typing a command in a terminal), the HTTP API, MCP, and the skill.
 | Serve the tools | `sprezzature-ux-laws-mcp` | none | none | none |
 | Install or refresh the skill | `sprezzature-ux-laws-skill --install` | none | none | `skill_path` |
 
-Repair is a command-line and Python job only: no route or MCP tool writes files.
+Repair in place is a command-line and Python job. `fix_interface` returns the repaired
+markup: no route or MCP tool writes files.
 
 Narrowing to a subset is possible but rarely useful. If you do it, take the slugs from
 `list_laws`: an unknown slug is refused (HTTP 400 on the API, exit code 2 for `--only` or

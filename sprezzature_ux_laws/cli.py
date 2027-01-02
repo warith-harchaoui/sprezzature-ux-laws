@@ -27,12 +27,28 @@ from __future__ import annotations
 from pathlib import Path
 
 import click
+from os_helper import envelope
 from sprezzature_ux_laws_scripts.audit_laws_of_ux import main as _audit
 
 from sprezzature_ux_laws import LAWS
 
 
+class _Command(click.Command):
+    """A command whose usage errors print the failed envelope under ``--json``."""
+
+    def parse_args(self, ctx: click.Context, args: list[str]) -> list[str]:
+        """Parse as click does, and answer on stdout too when JSON was asked for."""
+        as_json = "--json" in args
+        try:
+            return super().parse_args(ctx, args)
+        except click.UsageError as exc:
+            if as_json:
+                envelope.fail(type(exc).__name__, exc.format_message())
+            raise
+
+
 @click.command(
+    cls=_Command,
     name="sprezzature-ux-laws",
     context_settings={"help_option_names": ["-h", "--help"]},
     epilog="⭐️ on GitHub: https://github.com/warith-harchaoui/sprezzature-ux-laws",

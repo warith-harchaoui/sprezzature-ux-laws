@@ -157,11 +157,12 @@ exist is refused by both commands (exit `2`).
 
 Exit codes:
 
-- `0`: no `error` finding (with `--strict`, no finding at all), or no HTML file found.
-  A `--dry-run` always exits `0`.
+- `0`: no `error` finding (with `--strict`, no finding at all).
+  A `--dry-run` that could read its pages always exits `0`.
 - `1`: at least one `error` finding (with `--strict`, at least one finding).
-- `2`: an unknown slug in `--only` or `--ignore`, a path that does not exist, or
-  another usage error.
+- `2`: the audit could not run. An unknown slug in `--only` or `--ignore`, a path that
+  does not exist, no HTML file among the targets, a file that is not UTF-8 text (a
+  picture, a UTF-16 page), another usage error.
 
 Findings are printed in the order the checks run, not in line order.
 

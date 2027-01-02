@@ -108,3 +108,28 @@ def test_no_format_option_offers_json() -> None:
         if "--format" in getattr(param, "opts", []) and isinstance(param.type, click.Choice):
             assert "json" not in param.type.choices
     assert any("--json" in getattr(p, "opts", []) for p in twin.params)
+
+
+@pytest.mark.parametrize("front_door", ["script", "twin"])
+@pytest.mark.parametrize("args", [["--nope"], []], ids=["an unknown option", "no target"])
+def test_a_usage_error_under_json_prints_the_failed_envelope(
+    front_door: str, args: list[str], capsys
+) -> None:
+    """stdout stayed empty, so a program reading the envelope met a JSON error of its own."""
+    if front_door == "script":
+        with pytest.raises(SystemExit) as stop:
+            audit.main(["--json", *args])
+        code, (out, err) = stop.value.code, capsys.readouterr()
+    else:
+        result = CliRunner().invoke(twin, ["--json", *args])
+        code, out, err = result.exit_code, result.stdout, result.stderr
+    assert code == 2
+    envelope = json.loads(out)
+    assert envelope["ok"] is False and envelope["data"] is None
+    assert envelope["error"]["message"] in err
+
+
+def test_a_usage_error_without_json_keeps_stdout_empty(capsys) -> None:
+    with pytest.raises(SystemExit):
+        audit.main(["--nope"])
+    assert capsys.readouterr().out == ""

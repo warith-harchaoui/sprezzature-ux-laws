@@ -1039,6 +1039,7 @@ def check_jakob(walker: Walker, path: str) -> list[Finding]:
                     f"<{elem.tag}> acts as a button. Use a real <button> "
                     f"or <a href>: native focus, Enter/Space, screen-reader role."
                 ),
+                column=elem.column,
             )
         )
     return out
@@ -1101,7 +1102,7 @@ def _not_a_tailwind_page(law: str, path: str, note: str) -> Finding:
         line=1,
         message=(
             f"no Tailwind utilities in this document, so {note} cannot be read "
-            f"from its classes. Checked by hand, or run this on the Tailwind "
+            f"from its classes. Check it by hand, or run this on the Tailwind "
             f"output it is written for."
         ),
         snippet="",
@@ -1504,9 +1505,10 @@ def _fix_jakob(lines: list[str], finding: Finding) -> bool:
     """
     Rewrite a clickable ``<div>`` / ``<span>`` to a real ``<button>``.
 
-    Conservative: only the single-line case. The element rewritten is the
-    first ``<div>`` / ``<span>`` on the line that is clickable the way the
-    check means it (``onclick``, ``role="button"`` or ``cursor-pointer``),
+    Conservative: only the single-line case. The element rewritten is the one
+    the finding is about, found by its column (the first clickable one of the
+    line when a caller gives no column). It is clickable the way the check
+    means it (``onclick``, ``role="button"`` or ``cursor-pointer``),
     holds no real control and no content a ``<button>`` may not hold (a
     ``<p>``, a ``<div>``, a list…), and closes on the same line; its own
     closing tag is found by counting nesting. The ``<button>`` gets
@@ -1518,13 +1520,18 @@ def _fix_jakob(lines: list[str], finding: Finding) -> bool:
     first matching close tag, whichever element they were. On
     ``<div class="card"><span onclick="go()">Open</span></div>`` that made
     the card a button, then on the next pass the span a second button inside
-    it, and the run reported zero findings left on invalid HTML.
+    it, and the run reported zero findings left on invalid HTML. Until
+    2027-01-02 it took the first clickable one: on a line holding a labelled
+    checkbox, its styled ``<span>``, which the check leaves alone, became a
+    button that no longer ticked the box.
     """
     idx: int = finding.line - 1
     if not (0 <= idx < len(lines)):
         return False
     line: str = lines[idx]
     for m in _RE_DIV_SPAN_OPEN.finditer(line):
+        if finding.column >= 0 and m.start() != finding.column:
+            continue
         if not _RE_CLICKABLE_ATTR.search(m.group(2)):
             continue
         tag: str = m.group(1)
@@ -1626,6 +1633,26 @@ def _in_fix_order(findings: list[Finding]) -> list[Finding]:
     )
 
 
+#: How much of a file is searched for a NUL: git's own test for a binary file.
+_BINARY_HEAD: int = 8000
+
+
+def _refuse_binary(path: Path) -> None:
+    """
+    Raise ``ValueError`` when ``path`` holds no text this auditor reads.
+
+    A picture, or a page saved as UTF-16, decodes as UTF-8 to characters no
+    tag is made of: every check passed on a page nobody had read. Each holds a
+    NUL byte near its start, which a UTF-8 page does not.
+    """
+    with path.open("rb") as handle:
+        if b"\0" in handle.read(_BINARY_HEAD):
+            raise ValueError(
+                f"{path} is not a UTF-8 page: it holds NUL bytes, as a binary "
+                "file or a UTF-16 page does. Save it as UTF-8."
+            )
+
+
 def fix_file(
     path: Path, laws: set[str] | None = None, *, dry_run: bool = False
 ) -> tuple[int, int, list[Finding]]:
@@ -1672,6 +1699,7 @@ def fix_file(
         residual findings observed after the final write.
     """
     laws = set(LAW_REGISTRY) if laws is None else laws
+    _refuse_binary(path)
     # Read the bytes, not the text: ``read_text`` translates ``\r\n`` to
     # ``\n`` on the way in, so the line endings were gone before any fixer
     # ran, and the rewrite below turned every CRLF file into an LF one.
@@ -1923,7 +1951,13 @@ def audit_file(path: Path, laws: set[str] | None = None) -> list[Finding]:
     -------
     list of Finding
         All findings, in registry order.
+
+    Raises
+    ------
+    ValueError
+        When the file is not text, or is a UTF-16 page.
     """
+    _refuse_binary(path)
     return audit_html(path.read_text(encoding="utf-8", errors="replace"), laws, str(path))
 
 
@@ -2123,7 +2157,22 @@ def main(argv: list[str] | None = None) -> int:
 
     from sprezzature_ux_laws._contract import guard, wants_json
 
-    return guard(lambda: run_command(command, argv), as_json=wants_json(argv), failure_exit=2)
+    as_json = wants_json(argv)
+
+    def call() -> int:
+        try:
+            return run_command(command, argv)
+        except SystemExit as stop:
+            # run_command has shown a usage error on stderr and exits 2 on it;
+            # under --json the caller is owed the failed envelope too.
+            usage = stop.__context__
+            if as_json and isinstance(usage, click.UsageError):
+                from os_helper.envelope import fail
+
+                fail(type(usage).__name__, usage.format_message())
+            raise
+
+    return guard(call, as_json=as_json, failure_exit=2)
 
 
 def _run(
